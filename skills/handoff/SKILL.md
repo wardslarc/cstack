@@ -1,27 +1,30 @@
 ---
 name: handoff
-description: Hand one [gemini] task, or a wave of independent ones, from .cstack/tasks to Gemini in Antigravity with a ready-to-paste prompt. Use when a plan has [gemini] tasks whose dependencies have passed review and been merged.
+description: Hand one [gemini] task, or a wave of 2–3 independent ones, from .cstack/tasks to Gemini in Antigravity, with a ready-to-paste prompt or an agy dispatch. Use when a plan has [gemini] tasks whose dependencies have passed review and been merged.
 ---
 
 # Handoff
 
 1. Run `node ../dale-mode/scripts/status.mjs`. Take the `ready` `[gemini]` tasks: their dependencies have passed review and are merged into the work branch.
-2. Lint each one: `node ../dale-mode/scripts/lint-task.mjs <file>`. Fix any task that fails. A vague brief costs more Gemini runs than it saves.
-3. **One task or a wave.** Tasks that touch no common files can go out together as a wave. Each gets its own worktree. Create them now: `git worktree add ../<repo>-NNN -b task/NNN-slug <work branch>`.
+2. Lint them: `node ../dale-mode/scripts/lint-task.mjs <files...>`. Fix any task that fails. A vague brief costs more Gemini runs than it saves.
+3. **One task or a wave.** Tasks that share no files and have no dependency on each other can go out together. **Cap a wave at 3 tasks.** Beyond 3, worktree overhead and hidden conflicts (shared types, routes, styles) grow faster than the time saved. Give each wave task its own worktree now: `git worktree add ../<repo>-NNN -b task/NNN-slug <work branch>`.
 4. For the `client` profile (`.cstack/` gitignored), give task paths as absolute paths into the main checkout.
 5. Update STATE.md: `next: gemini building NNN[, MMM]`.
-6. Give Carls the line to paste into Antigravity:
+6. **Dispatch.**
 
-   One task:
+   If Carls has said Claude may dispatch and `agy` is on PATH, run one fresh one-shot session per task, from its worktree:
+   ```
+   agy -p --mode auto "Use the build-task skill on .cstack/tasks/NNN-slug.md"
+   ```
+   Otherwise give Carls the line to paste into Antigravity. One task:
    ```
    Use the build-task skill on .cstack/tasks/NNN-slug.md
    ```
    A wave:
    ```
-   Use the build-task skill on each of these, one subagent per task, each in its own worktree: NNN-slug (../<repo>-NNN), MMM-slug (../<repo>-MMM)
+   Use the build-task skill on each of these, one subagent per task with Workspace "branch", each in its own worktree: NNN-slug (../<repo>-NNN), MMM-slug (../<repo>-MMM)
    ```
 
-7. **Optional direct dispatch.** If `agy` is on PATH and Carls has said Claude may dispatch, check `agy --help` for its one-shot prompt option and run the same line through it. Otherwise don't.
-8. Tell Carls to come back with "dale-mode resume" when Gemini is done.
+7. This is a session boundary. Tell Carls: when Gemini is done, start a new Claude session and say "dale-mode resume".
 
 If Gemini is out of quota: run **build-task** yourself and write `built by: claude (gemini unavailable)` in the report.

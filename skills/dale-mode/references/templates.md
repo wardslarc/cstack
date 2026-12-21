@@ -33,7 +33,7 @@ supersedes: <task number, only for a replacement task>
 <One sentence.>
 
 ## Context
-- Read: <exact file paths and the sections that matter>
+- Read: <file path + function/component name, e.g. `src/lib/quote.ts` (calcTotal); line numbers only as a hint>
 - Data shape: <types/tables involved>
 - Mock: <.cstack/mock/<slug>.html, screen name, if UI>
 - Learnings: <relevant .cstack/learnings/ files, or none>
@@ -59,9 +59,11 @@ branch: task/NNN-slug
 base: <commit sha the branch started from>
 files: <list>
 attempts: <n>
+sessions: <n>
 proof:
-<command>
-<real output, trimmed>
+<command> → exit <code>
+<first error and failing test names, or "all passed">
+full log: .cstack/proof/NNN-check.log
 choices: <anything decided that the brief did not say>
 plan issue: <none, or the assumption in plan.md that turned out false>
 lead should check: <anything risky or uncertain>
@@ -72,6 +74,7 @@ lead should check: <anything risky or uncertain>
 ```markdown
 ## Review (round N)
 result: pass | fail
+tier: light | full
 reviewer: claude | gemini | claude + gemini
 rounds so far: <n>
 proof rerun: <command> → <result>

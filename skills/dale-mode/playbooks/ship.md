@@ -1,6 +1,6 @@
 # Ship
 
-**Nothing ships without review, a security check, and proof.** Claude runs this playbook.
+**Nothing ships without review, a security check, and proof.** Claude runs this playbook, in a fresh session.
 
 1. **Scope.** Run `scripts/status.mjs`: every task must be `passed` and merged. Name what is shipping: the work branch and the branch it merges into. `git diff --stat <target>...<work branch>`.
 2. **Checks.** Run the repo's own typecheck, lint, tests and build. Fix and rerun until green, or stop and report what fails.

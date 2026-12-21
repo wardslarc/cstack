@@ -10,7 +10,7 @@ This file's folder is the **dale-mode folder**. Everything below is relative to 
 - Playbooks: `playbooks/<name>.md`
 - Principles: `references/principles.md`. Read once per session before the first playbook step.
 - Templates: `references/templates.md` (STATE.md, task file, report, review).
-- Scripts: `scripts/status.mjs`, `scripts/lint-task.mjs`, `scripts/doctor.mjs`. Run them with `node <dale-mode folder>/scripts/<name>.mjs`.
+- Scripts: `scripts/status.mjs` (resume brief + metrics), `scripts/lint-task.mjs` (brief check), `scripts/check-task.mjs` (pre-review gate), `scripts/doctor.mjs` (setup check). Run them with `node <dale-mode folder>/scripts/<name>.mjs`. They cost no tokens: prefer them to reading files.
 - Other cstack skills (intake, mock-first, plan, handoff, build-task, review, security-check, compound) sit next to this folder as `../<name>/SKILL.md`.
 
 When you brief a subagent or another agent, pass the **absolute path** of the dale-mode folder. Never pass a path relative to the project.
@@ -23,6 +23,24 @@ Runtime notes: in Claude Code read `references/claude-code-tools.md`. In Antigra
 2. If `.cstack/` exists, run `scripts/status.mjs` in the project root and read its brief. Read `.cstack/STATE.md` only if the brief points you there.
 3. No `.cstack/` and more than a quick fix: create it from `references/templates.md` and apply the profile's git rule (below).
 4. Pick one playbook. Copy its steps into the checklist. Say which playbook in one line.
+
+## Session boundaries
+
+Long sessions cost more and get worse (context rot). `.cstack/` and `status.mjs` rebuild context in a few hundred tokens, so end sessions freely:
+
+- **Claude:** end the session and start fresh (`/clear`, or a new chat) after the plan is locked, after each review wave, and before ship. Before ending, make sure STATE.md `next:` says exactly what comes next, then tell Carls: "Start a new session and say: dale-mode resume".
+- **Gemini:** one fresh session or subagent per task (or per wave, with one subagent per task). Never chain build-task runs in one long chat.
+
+## Model roles
+
+Name roles, never model IDs (IDs change between releases).
+
+| Role | Model |
+|---|---|
+| Read-only exploration: tracing code, searching, bulk reads, log triage | the cheapest model the subagent tool offers |
+| Building, reviewing, planning, security | the default model |
+
+Never put a builder or reviewer on a cheap model to save quota: one rework cycle costs more than it saves. The runtime notes map these roles to real names.
 
 ## Playbooks
 
@@ -91,10 +109,11 @@ When asked "should I do X?", give a real answer. "This doesn't earn its place" i
 
 ## Saving usage
 
-- Run `scripts/status.mjs` instead of reading every task file.
+- Run `scripts/status.mjs` instead of reading every task file, and `scripts/check-task.mjs` before reading any diff.
 - Read files by path and section. Search before opening.
 - Claude writes briefs, not code, for tasks over about 30 lines.
-- Don't paste large outputs into chat. Save them in `.cstack/proof/` and summarize.
+- Don't paste large outputs into chat. Save them in `.cstack/proof/` and read back the exit code, first error and failing tests.
+- Keep sessions short (see Session boundaries) and use the cheap model for read-only exploration.
 - Pick the `quick` lane when it fits.
 
 ## Done means proven

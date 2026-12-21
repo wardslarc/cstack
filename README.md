@@ -99,11 +99,25 @@ It is the handoff between Claude, Gemini and future sessions. Task status lives 
 
 | Script | What it does |
 |---|---|
-| `scripts/status.mjs` | Prints the resume brief from the task files and git: ready tasks, blocked tasks, drift |
+| `scripts/status.mjs` | Prints the resume brief from the task files and git: ready tasks, blocked tasks, drift, and metrics (rounds, rework, attempts, sessions) |
 | `scripts/lint-task.mjs` | Fails a task file that is missing a goal, file paths, don'ts or a real success check |
-| `scripts/doctor.mjs` | Checks node, git, agy and the scanners, and self-tests the guard |
+| `scripts/check-task.mjs` | Free pre-review gate: forbidden files, dependency changes, STATE.md edits, secrets; writes a filtered diff |
+| `scripts/doctor.mjs` | Checks node, git, agy, the scanners and the browser MCP, self-tests the guard, checks template copies |
 
 All live in `skills/dale-mode/scripts/`. No dependencies.
+
+## Changes in 0.3.0
+
+Cost and quota changes, worked out with Gemini Neon (measured answers from inside Antigravity):
+
+- **Session boundaries.** Claude starts fresh after the plan is locked, after each review wave and before ship. Gemini gets a fresh session per task.
+- **Model roles.** Cheap models only for read-only exploration (tracing, search, log triage). Builders and reviewers stay on the default. Files name roles, not model IDs.
+- **`check-task.mjs`.** A free gate before review: forbidden paths, dependency and lockfile changes, STATE.md edits, secrets (gitleaks, or a regex fallback). Writes a filtered diff without lockfiles or generated assets.
+- **Fewer startup steps.** Report and Review templates are inlined (doctor checks they match `templates.md`). Reads are batched, checks are chained, and logs go to `.cstack/proof/` with only the exit code, first error and failing tests read back.
+- **Mocks.** 1–3 screens: Claude builds them. 4 or more: Claude writes a spec, Gemini builds and screenshots, Claude checks.
+- **Tasks and review.** Tasks are vertical slices of ~100–350 lines. Waves are capped at 3, with the full suite run once per wave. Light review for routine tasks, full review plus cross-model review for risky ones.
+- **Metrics.** Reports log attempts and sessions; `status.mjs` prints average rounds and rework, so you can tell which changes earn their place.
+- **Dispatch.** `agy -p --mode auto` for one-shot Gemini runs, with your permission.
 
 ## Changes in 0.2.0
 

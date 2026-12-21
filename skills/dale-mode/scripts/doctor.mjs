@@ -2,7 +2,7 @@
 // cstack doctor: checks tools and hook wiring. Read-only. Usage: node doctor.mjs
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -62,6 +62,38 @@ if (existsSync(guard)) {
   console.log(`  ${agOk ? "ok  " : "FAIL"} Antigravity payload denies rm -rf src`);
   console.log(`  ${safeOk ? "ok  " : "FAIL"} harmless command passes`);
   console.log("  Note: this tests the script. To confirm Antigravity actually calls it, ask Gemini to run `rm -rf cstack-guard-test` in a scratch folder: it should be refused.");
+}
+
+// Browser MCP for screenshots (Antigravity)
+if (version("agy")) {
+  console.log("\nAntigravity browser");
+  try {
+    const out = execFileSync("agy", ["mcp", "list"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], shell: win, timeout: 15000 });
+    const row = out.split("\n").find(l => /playwright|browser/i.test(l));
+    if (!row) console.log("  missing  no Playwright/browser MCP: mocks are checked by hand, not by screenshot");
+    else if (/disabled/i.test(row)) console.log(`  disabled ${row.trim().split(/\s+/)[0]}: enable it (agy mcp) before asking Gemini for screenshots`);
+    else console.log(`  ok       ${row.trim().split(/\s+/)[0]} enabled`);
+  } catch { console.log("  unknown  `agy mcp list` failed"); }
+}
+
+// Inline template copies must match references/templates.md
+const skillsDir = join(here, "..", "..");
+const block = (txt, head) => {
+  const m = txt.match(new RegExp("```markdown\\n(" + head + "[\\s\\S]*?)```"));
+  return m ? m[1].trim() : null;
+};
+const tplPath = join(here, "..", "references", "templates.md");
+if (existsSync(tplPath)) {
+  console.log("\nTemplate copies");
+  const tpl = readFileSync(tplPath, "utf8");
+  const pairs = [["## Report \\(round N\\)", "build-task"], ["## Review \\(round N\\)", "review"]];
+  for (const [head, skill] of pairs) {
+    const candidates = [join(skillsDir, skill, "SKILL.md"), join(here, "..", "helpers", `${skill}.md`)];
+    const path = candidates.find(existsSync);
+    const a = block(tpl, head), b = path ? block(readFileSync(path, "utf8"), head) : null;
+    const name = head.replace(/\\/g, "");
+    console.log(`  ${a && b && a === b ? "ok     " : "DRIFT  "} ${name} in ${skill} ${a && b && a === b ? "matches templates.md" : "differs from templates.md: copy it over"}`);
+  }
 }
 
 try {

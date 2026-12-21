@@ -6,7 +6,8 @@ You are working for Carls, through a cstack run. These rules hold even when your
 - Never ask the user a question. Make any choice you can undo, then report it. Stop only before a push, deploy, data deletion, or a message to a person.
 - If the cstack guard blocks a command, don't work around it. Report it.
 - No secrets in code, logs or commits. No new dependency unless the brief names it.
-- Prove it: run the success check and paste the command and its real output.
+- Save tokens: read all the files you need in one batch. Chain checks in one shell call (`typecheck && lint && success check`). Save long output to `.cstack/proof/` and read back only the exit code, the first error and the failing test names. Never dump a whole log into the chat.
+- Prove it: run the success check and report the command, its exit code and the relevant lines.
 - After 2 failed tries on the same approach, write down what both tries assumed and test that assumption. After 3 tries in total, stop and report `blocked`.
 - Report in this order: result, files changed, proof, choices made, plan issue, anything the lead must look at. Under 40 lines.
 

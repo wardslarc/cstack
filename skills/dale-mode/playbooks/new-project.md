@@ -6,10 +6,11 @@
 2. **Set up state.** Create `.cstack/` from `references/templates.md`. Set `profile:` and apply the profile's git rule from dale-mode (gitignore lines). Add this to the project's `AGENTS.md` and `CLAUDE.md` (create them if missing; for `client`, keep these lines out of git too):
    `This project uses cstack. Before changing anything, read .cstack/STATE.md and follow it.`
    Run `node <dale-mode folder>/scripts/doctor.mjs` once and tell Carls about anything missing.
-3. **Mock.** Run the **mock-first** skill. Output: `.cstack/mock/app.html`.
+3. **Mock.** Run the **mock-first** skill: direct for 1–3 screens, spec + Gemini for 4 or more. Output: `.cstack/mock/app.html`.
 4. **Approval gate.** Present the mock. For `client` and `work`, Carls forwards it to the requester. Record the answer in `.cstack/mock/approval-app.md` (who, date, changes asked). Changes asked → back to step 3. Do not continue until the file says `approved`.
 5. **Plan.** Run the **plan** skill. Output: architecture, `decisions.md`, `plan.md` and task files tagged `[claude]` or `[gemini]`.
 6. **Plan check.** Show Carls the task list and the top three decisions. One round of changes, then lock it. STATE.md phase: `plan locked`.
-7. **Hand off.** Run the **handoff** skill for the first wave of `[gemini]` tasks. Build the first `[claude]` tasks yourself meanwhile, each on its own branch, and get them cross-model reviewed.
+7. **Session boundary.** End this session (see dale-mode). Building starts fresh with "dale-mode resume".
+8. **Hand off** (in the new session). Run the **handoff** skill for the first wave of `[gemini]` tasks. Build the first `[claude]` tasks yourself meanwhile, each on its own branch, and get them cross-model reviewed.
 
 **Reply:** what the app is in one line, link or path to the mock, approval status, the task list with tags, the decisions Carls should know about, and the exact text to paste into Antigravity.

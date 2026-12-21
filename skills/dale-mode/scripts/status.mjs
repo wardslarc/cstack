@@ -59,7 +59,8 @@ function parseTask(file, text) {
   if (report && (!review || review.index < report.index)) status = report.field("result") === "blocked" ? "blocked" : "built";
   if (review && (!report || review.index > report.index)) status = /^pass/i.test(review.field("result")) ? "passed" : "failed";
   if (review && /superseded/i.test(review.field("result") + " " + text.slice(review.index))) status = "superseded";
-  return { file, num, title, tag, deps, supersedes, status, branch: report?.field("branch") || null, rounds: review?.round || 0 };
+  const sumField = k => [...text.matchAll(new RegExp(`^${k}:\\s*(\\d+)`, "gim"))].reduce((a, m) => a + Number(m[1]), 0);
+  return { file, num, title, tag, deps, supersedes, status, branch: report?.field("branch") || null, rounds: review?.round || 0, attempts: sumField("attempts"), sessions: sumField("sessions") };
 }
 
 for (const t of tasks) if (t.supersedes) {
@@ -115,5 +116,15 @@ if (ready.length) {
 const blocked = tasks.filter(t => t.status === "blocked");
 if (blocked.length) { console.log("\nblocked:"); for (const t of blocked) console.log(`  ${t.num} ${t.title.replace(/^\d+\s*/, "").replace(/\s*\[(gemini|claude)\]/i, "")}`); }
 if (drift.length) { console.log("\ndrift:"); for (const d of drift) console.log(`  - ${d}`); }
+const reviewed = tasks.filter(t => t.rounds > 0);
+if (reviewed.length) {
+  const avg = (xs) => (xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(1);
+  const rework = reviewed.filter(t => t.rounds > 1).length;
+  const withAttempts = reviewed.filter(t => t.attempts > 0);
+  const withSessions = reviewed.filter(t => t.sessions > 0);
+  console.log(`\nmetrics      avg rounds ${avg(reviewed.map(t => t.rounds))} · rework ${rework}/${reviewed.length}` +
+    (withAttempts.length ? ` · avg attempts ${avg(withAttempts.map(t => t.attempts))}` : "") +
+    (withSessions.length ? ` · avg sessions ${avg(withSessions.map(t => t.sessions))}` : ""));
+}
 const heavy = tasks.filter(t => t.rounds >= 3);
 if (heavy.length) { console.log("\nneeded 3+ review rounds (brief may be too vague):"); for (const t of heavy) console.log(`  ${t.num} (${t.rounds} rounds)`); }
