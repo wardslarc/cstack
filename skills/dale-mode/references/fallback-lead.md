@@ -45,7 +45,7 @@ Never review your own work. Every `full`-tier review runs in a fresh context rea
 
 ## 5. Shipping with `cross-family: no`
 
-`scripts/status.mjs` flags every passed `full`-tier task with `cross-family: no`.
+`scripts/status.mjs` flags every passed `full`-tier task whose latest review does not say `cross-family: yes` (including a missing field).
 
 - `ship` may proceed **only** if Carls gives an explicit go naming those tasks.
 - After that go, the lead **must** record the acceptance in `.cstack/decisions.md` (for example: `D-0NN: shipped 004, 007 with same-family review; Claude unavailable`). A chat "yes" alone is not enough.
@@ -56,4 +56,4 @@ Never review your own work. Every `full`-tier review runs in a fresh context rea
 - When Claude resumes a repo where `STATE.md` says `lead: gemini`, Claude must **not** silently take over.
 - Run `scripts/status.mjs`. If a wave or task is still in progress, finish or stop it first.
 - Confirm the switchback with Carls, set `lead: claude` in `STATE.md`, and append `- YYYY-MM-DD lead → claude: <reason>`.
-- **First job after handback:** run a cross-family review of every unshipped `full`-tier task marked `cross-family: no` (the filtered diffs in `.cstack/proof/NNN-diff.patch` already exist) and append a passing review round with `cross-family: yes`.
+- **First job after handback:** run a cross-family review of every unshipped `full`-tier task that `status.mjs` flags (the filtered diffs in `.cstack/proof/NNN-diff.patch` already exist) and append a new review round with `cross-family: yes`. If that review finds blocking issues, record `result: fail` and send the task back as usual.

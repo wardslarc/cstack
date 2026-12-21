@@ -124,9 +124,10 @@ if (ready.length) {
 }
 const blocked = tasks.filter(t => t.status === "blocked");
 if (blocked.length) { console.log("\nblocked:"); for (const t of blocked) console.log(`  ${t.num} ${t.title.replace(/^\d+\s*/, "").replace(/\s*\[(gemini|claude)\]/i, "")}`); }
-const needsCrossFamily = tasks.filter(t => t.status === "passed" && (t.tier === "full" || (!t.tier && t.tag === "claude")) && t.crossFamily === "no");
+// Fail closed: a full-tier review without "cross-family: yes" (no, missing or anything else) needs cross-family review.
+const needsCrossFamily = tasks.filter(t => t.status === "passed" && (t.tier === "full" || (!t.tier && t.tag === "claude")) && t.crossFamily !== "yes");
 if (needsCrossFamily.length) {
-  console.log("\nneeds cross-family review (full tier, cross-family: no):");
+  console.log("\nneeds cross-family review (full tier, cross-family not yes):");
   for (const t of needsCrossFamily) console.log(`  ${t.num} ${t.title.replace(/^\d+\s*/, "").replace(/\s*\[(gemini|claude)\]/i, "")}`);
 }
 if (drift.length) { console.log("\ndrift:"); for (const d of drift) console.log(`  - ${d}`); }
