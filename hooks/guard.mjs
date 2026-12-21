@@ -2,7 +2,7 @@
 // cstack destructive-command guard.
 // Runs as a PreToolUse hook in Claude Code (Bash/PowerShell) and Antigravity (run_command).
 // Claude Code: replies "ask" so Carls approves or cancels.
-// Antigravity: replies "deny" with a reason (exit 2 + stderr as fallback), so Gemini stops and reports.
+// Antigravity: exits 0 and replies "deny" with a reason (non-zero exits fail open in Antigravity), so Gemini stops and reports.
 // Fails open: unreadable input lets the command through.
 
 const SCRATCH = /^(?:\.\/)?(?:node_modules|dist|build|out|\.next|\.turbo|\.cache|coverage|tmp|\.tmp|target|__pycache__|\.cstack\/proof)(?:\/.*)?$/;
@@ -72,8 +72,7 @@ process.stdin.on("end", () => {
   const msg = `cstack guard: ${reason}.`;
   if (isAntigravity(data)) {
     process.stdout.write(JSON.stringify({ decision: "deny", reason: `${msg} Stop and report this command to the lead instead of running it.` }));
-    process.stderr.write(msg + "\n");
-    process.exit(2);
+    process.exit(0);
   }
   process.stdout.write(JSON.stringify({
     hookSpecificOutput: {

@@ -53,9 +53,9 @@ if (existsSync(guard)) {
   console.log("\nGuard self-test");
   const run = (payload) => spawnSync(process.execPath, [guard], { input: JSON.stringify(payload), encoding: "utf8" });
   const cc = run({ tool_input: { command: "git push --force origin main" } });
-  const ccOk = /permissionDecision":"ask"/.test(cc.stdout);
+  const ccOk = cc.status === 0 && /permissionDecision":"ask"/.test(cc.stdout);
   const ag = run({ toolCall: { args: { CommandLine: "rm -rf src" } } });
-  const agOk = ag.status === 2 && /"decision":"deny"/.test(ag.stdout);
+  const agOk = ag.status === 0 && /"decision":"deny"/.test(ag.stdout);
   const safe = run({ tool_input: { command: "npm test" } });
   const safeOk = safe.status === 0 && !safe.stdout;
   console.log(`  ${ccOk ? "ok  " : "FAIL"} Claude Code payload asks on force-push`);
