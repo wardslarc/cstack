@@ -1,0 +1,43 @@
+---
+name: plan
+description: Turn an approved intake and mock into an architecture summary with a security boundary, a decision log, and small ordered task files tagged [claude] or [gemini] in .cstack/. Use after mock approval, or in small mode to add tasks for a feature.
+---
+
+# Plan
+
+Output: a plan a builder with no context can follow, one task at a time, each ending in a check.
+
+Before planning, search `.cstack/learnings/` for the areas, libraries and features involved. Carry each matching lesson into the relevant task's **Context → Learnings** or **Don't**.
+
+## Full mode (new project)
+
+1. **Architecture.** In `.cstack/plan.md` write, in under 40 lines: stack, folder layout, data model (tables or types with fields), main routes or screens, where secrets live, and hosting. Prefer the stack the requester or repo already uses. Default for new web apps, unless the intake says otherwise: Next.js + TypeScript + SQLite or Postgres.
+2. **Security boundary.** Add a section to `plan.md`:
+
+   ```markdown
+   ## Security boundary
+   - Auth: <who logs in, how, where the session is checked>
+   - Ownership: <the rule, e.g. "a user only sees quotes where quote.ownerId = session.userId", and where it is enforced>
+   - Personal data: <what is stored, who can see it, retention; Data Privacy Act duties if PH users' personal data is stored>
+   ```
+
+   Every task that touches one of these lines gets `[claude]` and a success check that tests the rule (for example: user B requesting user A's record gets 404).
+3. **Decisions.** For each choice someone could reasonably have made differently, append to `.cstack/decisions.md`:
+
+   ```markdown
+   ## D-001 <short title> (<YYYY-MM-DD>)
+   Chose: ...
+   Why: ...
+   Rejected: <option> because ...
+   Revisit if: ...
+   ```
+
+4. **Tasks.** Break the build into tasks of about 30 to 200 lines of change. Order them so each can be checked alone: setup and data model first. Write each to `.cstack/tasks/NNN-slug.md` using the task template in `../dale-mode/references/templates.md`, and list them in `plan.md`. Lint each: `node ../dale-mode/scripts/lint-task.mjs <file>`.
+5. **Tag each task.**
+   - `[gemini]`: well-specified implementation: CRUD, UI from the mock, tests, wiring.
+   - `[claude]`: auth, ownership checks, payments, personal-data handling, migrations, fuzzy specs, integration across many modules.
+6. **Parallel waves.** Mark tasks that share no files and have no dependency on each other as the same wave in `plan.md`, so handoff can send them together.
+
+## Small mode (feature)
+
+Skip architecture. Update the security boundary if the feature touches auth, ownership or personal data. Append decisions. Add only the new tasks, numbered after the last one, and lint them.

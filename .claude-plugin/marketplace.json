@@ -1,0 +1,18 @@
+{
+  "name": "cstack",
+  "description": "Marketplace for cstack",
+  "owner": {
+    "name": "Carls Dale Escalo"
+  },
+  "plugins": [
+    {
+      "name": "cstack",
+      "description": "Claude leads, Gemini builds. Mock first, proof before done, security check before ship.",
+      "version": "0.2.0",
+      "source": "./",
+      "author": {
+        "name": "Carls Dale Escalo"
+      }
+    }
+  ]
+}

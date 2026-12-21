@@ -1,0 +1,82 @@
+# cstack templates
+
+## STATE.md
+
+Only the lead edits this file. Keep it under 25 lines. Task status is NOT kept here: it lives in the task files.
+
+```markdown
+# <Project name>
+
+profile: personal | work | client
+lead: claude | gemini
+phase: intake | mock | plan locked | building | shipping | shipped
+playbook: <current playbook>
+work branch: <branch tasks merge into>
+next: <one line: the next concrete step>
+blocked on: <none, or what and who>
+mock: <path to approved mock>
+version: <last shipped version, or none>
+
+## Log
+- <YYYY-MM-DD> <one line per notable event, newest last; keep the last 10>
+```
+
+## Task file
+
+```markdown
+# NNN <title> [gemini|claude]
+
+depends on: <task numbers or none>
+supersedes: <task number, only for a replacement task>
+
+## Goal
+<One sentence.>
+
+## Context
+- Read: <exact file paths and the sections that matter>
+- Data shape: <types/tables involved>
+- Mock: <.cstack/mock/<slug>.html, screen name, if UI>
+- Learnings: <relevant .cstack/learnings/ files, or none>
+
+## Do
+1. ...
+
+## Don't
+- Don't touch: <files>
+- No new dependencies unless listed here: <list or none>
+
+## Success check
+<A command to run, or exact steps to click, and the expected result.>
+```
+
+## Report (appended by the builder; one per round)
+
+```markdown
+## Report (round N)
+result: done | partly done | blocked
+built by: gemini | claude
+branch: task/NNN-slug
+base: <commit sha the branch started from>
+files: <list>
+attempts: <n>
+proof:
+<command>
+<real output, trimmed>
+choices: <anything decided that the brief did not say>
+plan issue: <none, or the assumption in plan.md that turned out false>
+lead should check: <anything risky or uncertain>
+```
+
+## Review (appended by the lead; one per round)
+
+```markdown
+## Review (round N)
+result: pass | fail
+reviewer: claude | gemini | claude + gemini
+rounds so far: <n>
+proof rerun: <command> → <result>
+blocking:
+- <file:line> <what breaks, and the input that breaks it>
+follow-up:
+- ...
+```

@@ -1,0 +1,15 @@
+# New project
+
+**Claude owns this from intake to an approved plan.** No build task starts before the mock is approved.
+
+1. **Intake.** Run the **intake** skill. Output: `.cstack/intake.md` with `profile:` set. Missing answers that change scope get asked once, together. Everything else gets a stated assumption.
+2. **Set up state.** Create `.cstack/` from `references/templates.md`. Set `profile:` and apply the profile's git rule from dale-mode (gitignore lines). Add this to the project's `AGENTS.md` and `CLAUDE.md` (create them if missing; for `client`, keep these lines out of git too):
+   `This project uses cstack. Before changing anything, read .cstack/STATE.md and follow it.`
+   Run `node <dale-mode folder>/scripts/doctor.mjs` once and tell Carls about anything missing.
+3. **Mock.** Run the **mock-first** skill. Output: `.cstack/mock/app.html`.
+4. **Approval gate.** Present the mock. For `client` and `work`, Carls forwards it to the requester. Record the answer in `.cstack/mock/approval-app.md` (who, date, changes asked). Changes asked → back to step 3. Do not continue until the file says `approved`.
+5. **Plan.** Run the **plan** skill. Output: architecture, `decisions.md`, `plan.md` and task files tagged `[claude]` or `[gemini]`.
+6. **Plan check.** Show Carls the task list and the top three decisions. One round of changes, then lock it. STATE.md phase: `plan locked`.
+7. **Hand off.** Run the **handoff** skill for the first wave of `[gemini]` tasks. Build the first `[claude]` tasks yourself meanwhile, each on its own branch, and get them cross-model reviewed.
+
+**Reply:** what the app is in one line, link or path to the mock, approval status, the task list with tags, the decisions Carls should know about, and the exact text to paste into Antigravity.

@@ -1,0 +1,18 @@
+{
+  "name": "cstack",
+  "displayName": "cstack",
+  "version": "0.2.0",
+  "description": "Claude leads, Gemini builds. Pick up a cstack task file and build it to its bar.",
+  "suggestedPrompts": [
+    "Build the next [gemini] task in .cstack/tasks",
+    "Pick up where we left off in this project"
+  ],
+  "category": "Developer Tools",
+  "keywords": ["cstack", "dale-mode", "workflow", "playbooks"],
+  "author": {
+    "name": "Carls Dale Escalo"
+  },
+  "homepage": "https://github.com/wardslarc/cstack",
+  "repository": "https://github.com/wardslarc/cstack",
+  "license": "MIT"
+}

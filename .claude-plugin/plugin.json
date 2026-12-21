@@ -1,0 +1,12 @@
+{
+  "name": "cstack",
+  "description": "Carls Dale Escalo's engineering stack. Claude leads (mock, plan, review), Gemini builds. Mock first, approval before code, proof before done, security check before ship.",
+  "version": "0.2.0",
+  "author": {
+    "name": "Carls Dale Escalo"
+  },
+  "homepage": "https://github.com/wardslarc/cstack",
+  "repository": "https://github.com/wardslarc/cstack",
+  "license": "MIT",
+  "keywords": ["cstack", "dale-mode", "workflow", "playbooks", "claude", "gemini", "antigravity"]
+}
