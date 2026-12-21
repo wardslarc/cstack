@@ -1,8 +1,8 @@
 {
   "name": "cstack",
   "displayName": "cstack",
-  "version": "0.3.0",
-  "description": "Claude leads, Gemini builds. Pick up a cstack task file and build it to its bar.",
+  "version": "0.4.0",
+  "description": "Claude leads, Gemini builds — and Antigravity can take the lead when Claude is unavailable.",
   "suggestedPrompts": [
     "Build the next [gemini] task in .cstack/tasks",
     "Pick up where we left off in this project"

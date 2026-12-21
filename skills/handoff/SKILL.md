@@ -12,19 +12,16 @@ description: Hand one [gemini] task, or a wave of 2–3 independent ones, from .
 5. Update STATE.md: `next: gemini building NNN[, MMM]`.
 6. **Dispatch.**
 
-   If Carls has said Claude may dispatch and `agy` is on PATH, run one fresh one-shot session per task, from its worktree:
+   If Carls has said the lead may dispatch and `agy` is on PATH, run one fresh one-shot session per task, with its working directory set to that task's worktree:
    ```
-   agy -p --mode auto "Use the build-task skill on .cstack/tasks/NNN-slug.md"
+   cd ../<repo>-NNN && agy -p --mode auto "Use the build-task skill on .cstack/tasks/NNN-slug.md"
    ```
-   Otherwise give Carls the line to paste into Antigravity. One task:
+   Otherwise give Carls the line to paste into a fresh Antigravity session opened in the worktree (one fresh session per task in a wave — do not use `invoke_subagent` with `Workspace: "branch"`):
    ```
    Use the build-task skill on .cstack/tasks/NNN-slug.md
    ```
-   A wave:
-   ```
-   Use the build-task skill on each of these, one subagent per task with Workspace "branch", each in its own worktree: NNN-slug (../<repo>-NNN), MMM-slug (../<repo>-MMM)
-   ```
+   For a wave, list each worktree path (`../<repo>-NNN`, `../<repo>-MMM`) with its task file.
 
-7. This is a session boundary. Tell Carls: when Gemini is done, start a new Claude session and say "dale-mode resume".
+7. This is a session boundary. Tell Carls: when the builder is done, start a new lead session and say "dale-mode resume".
 
-If Gemini is out of quota: run **build-task** yourself and write `built by: claude (gemini unavailable)` in the report.
+If Antigravity is the lead (`lead: gemini`), use the exact same worktree + `agy -p --mode auto` (or fresh session) dispatch; see `../dale-mode/references/fallback-lead.md`. If Gemini is out of quota: run **build-task** yourself and write `built by: claude (gemini unavailable)` in the report.

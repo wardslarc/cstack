@@ -33,9 +33,9 @@ Before planning, search `.cstack/learnings/` for the areas, libraries and featur
    ```
 
 4. **Tasks.** Break the build into tasks that are each **one complete vertical slice** (for example: the quote list, from query to screen, with its test), about 100 to 350 lines of change. Each task has a fixed startup cost, so a medium feature should be 3 or 4 tasks, not 10. The success check must cover the whole slice. Order tasks so each can be checked alone: setup and data model first. In **Context**, point to files plus function or component names; line numbers only as hints. Write each to `.cstack/tasks/NNN-slug.md` using the task template in `../dale-mode/references/templates.md`, and list them in `plan.md`. Lint each: `node ../dale-mode/scripts/lint-task.mjs <file>`.
-5. **Tag each task.**
-   - `[gemini]`: well-specified implementation: CRUD, UI from the mock, tests, wiring.
-   - `[claude]`: auth, ownership checks, payments, personal-data handling, migrations, fuzzy specs, integration across many modules.
+5. **Tag each task by risk** (not just vendor; whoever holds the lead builds `[claude]` tasks — see `../dale-mode/references/fallback-lead.md`):
+   - `[gemini]` (builder-tier): well-specified implementation: CRUD, UI from the mock, tests, wiring.
+   - `[claude]` (lead-tier): auth, ownership checks, payments, personal-data handling, migrations, fuzzy specs, integration across many modules.
 6. **Parallel waves.** Group tasks that share no files and don't depend on each other into waves of **at most 3** in `plan.md`, so handoff can send them together.
 7. **Session boundary.** When the plan is locked, update STATE.md `next:` and end the session. Building starts in a fresh session.
 

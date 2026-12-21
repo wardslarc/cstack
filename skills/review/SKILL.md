@@ -31,7 +31,10 @@ Run `node ../dale-mode/scripts/check-task.mjs NNN` from the project root. It cos
 
 **Rerun the proof** yourself on the task branch, saving the log to `.cstack/proof/NNN-review.log` and reading only the exit code, first error and failing tests. Don't trust the report's output.
 
-**Cross-model review (full tier):** the other model reviews the same filtered diff with this checklist, without your findings. Claude built it → Gemini reviews (give Carls the paste line, or dispatch with `agy -p` if allowed). Gemini built it → a Claude subagent reviews. Keep only findings you can show with a run or a concrete input.
+**Independent / cross-model review (full tier):** an independent reviewer reviews the same filtered diff (`.cstack/proof/NNN-diff.patch`) with this checklist, without the builder's reasoning or your findings.
+- Default (Tier 1): Claude built it → Gemini reviews (paste line or `agy -p`); Gemini built it → Claude reviews. Set `cross-family: yes`.
+- Claude Code unavailable (Tier 2 / Tier 3): follow the review ladder in `../dale-mode/references/fallback-lead.md` (third-party Claude in `agy` for `cross-family: yes`, or a fresh pure-flagship Gemini review for `cross-family: no`).
+Keep only findings you can show with a run or a concrete input.
 
 ## 4. Record
 
@@ -41,7 +44,8 @@ Classify each finding `blocking` (a user would hit it, or a data/security risk) 
 ## Review (round N)
 result: pass | fail
 tier: light | full
-reviewer: claude | gemini | claude + gemini
+reviewer: claude | gemini | claude + gemini | gemini + claude (agy)
+cross-family: yes | no
 rounds so far: <n>
 proof rerun: <command> → <result>
 blocking:
@@ -55,6 +59,6 @@ follow-up:
 - **Pass:** merge `task/NNN-slug` into the work branch (`git merge --no-ff`), remove the worktree, add a line to STATE.md `## Log`.
 - **Wave (2–3 tasks returned together):** review each one, merge all that pass, then run the full test and build suite **once** on the work branch. If it goes red, `git bisect --first-parent` finds the merge that broke it in at most 2 runs.
 - **Single task:** after merging, run the full suite on the work branch.
-- **Fail, small fix:** fix it on the task branch yourself, rerun, record a pass with `reviewer: claude (fixed)`.
+- **Fail, small fix:** fix it on the task branch yourself, rerun, record a pass with `reviewer: <lead> (fixed)`.
 - **Fail, larger:** the same task goes back to the builder for another round, with the blocking findings under the review. Dependent tasks stay blocked.
 - **Plan issue reported:** update `plan.md` and the affected task files, note it in `decisions.md`, then send the task back. If the change makes the task meaningless, write a new task with `supersedes: NNN` and mark NNN's last review `result: fail` with `superseded by MMM`.

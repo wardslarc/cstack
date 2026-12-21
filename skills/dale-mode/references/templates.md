@@ -75,7 +75,8 @@ lead should check: <anything risky or uncertain>
 ## Review (round N)
 result: pass | fail
 tier: light | full
-reviewer: claude | gemini | claude + gemini
+reviewer: claude | gemini | claude + gemini | gemini + claude (agy)
+cross-family: yes | no
 rounds so far: <n>
 proof rerun: <command> → <result>
 blocking:

@@ -10,6 +10,7 @@ This file's folder is the **dale-mode folder**. Everything below is relative to 
 - Playbooks: `playbooks/<name>.md`
 - Principles: `references/principles.md`. Read once per session before the first playbook step.
 - Templates: `references/templates.md` (STATE.md, task file, report, review).
+- Fallback lead: `references/fallback-lead.md` (read only when Claude Code is unavailable and Antigravity leads, or when handing the lead back).
 - Scripts: `scripts/status.mjs` (resume brief + metrics), `scripts/lint-task.mjs` (brief check), `scripts/check-task.mjs` (pre-review gate), `scripts/doctor.mjs` (setup check). Run them with `node <dale-mode folder>/scripts/<name>.mjs`. They cost no tokens: prefer them to reading files.
 - Other cstack skills (intake, mock-first, plan, handoff, build-task, review, security-check, compound) sit next to this folder as `../<name>/SKILL.md`.
 
@@ -28,8 +29,8 @@ Runtime notes: in Claude Code read `references/claude-code-tools.md`. In Antigra
 
 Long sessions cost more and get worse (context rot). `.cstack/` and `status.mjs` rebuild context in a few hundred tokens, so end sessions freely:
 
-- **Claude:** end the session and start fresh (`/clear`, or a new chat) after the plan is locked, after each review wave, and before ship. Before ending, make sure STATE.md `next:` says exactly what comes next, then tell Carls: "Start a new session and say: dale-mode resume".
-- **Gemini:** one fresh session or subagent per task (or per wave, with one subagent per task). Never chain build-task runs in one long chat.
+- **The lead** (Claude by default, or Antigravity when `lead: gemini`): end the session and start fresh (`/clear` or a new chat) after the plan is locked, after each review wave, and before ship. Before ending, make sure STATE.md `next:` says exactly what comes next, then tell Carls: "Start a new session and say: dale-mode resume".
+- **The builder:** one fresh session per task (in its own branch or worktree). Never chain build-task runs in one long chat.
 
 ## Model roles
 
@@ -37,10 +38,11 @@ Name roles, never model IDs (IDs change between releases).
 
 | Role | Model |
 |---|---|
-| Read-only exploration: tracing code, searching, bulk reads, log triage | the cheapest model the subagent tool offers |
-| Building, reviewing, planning, security | the default model |
+| Explorer (read-only: tracing, search, bulk reads, log triage) | the cheapest model the subagent tool offers |
+| Builder (`[gemini]` tasks, large mocks) | the default builder model (or Orchestrator in Antigravity) |
+| Lead & full reviewer (intake, plan, `[claude]` tasks, `full` review, security) | the default lead model (pure flagship reasoning in Antigravity when `lead: gemini`) |
 
-Never put a builder or reviewer on a cheap model to save quota: one rework cycle costs more than it saves. The runtime notes map these roles to real names.
+Never put a builder or reviewer on a cheap model to save quota: one rework cycle costs more than it saves. The runtime notes and `references/fallback-lead.md` map these roles to real names.
 
 ## Playbooks
 
@@ -59,11 +61,11 @@ If nothing fits, use the closest playbook and say what you changed about it.
 
 Claude leads. Gemini builds. Carls decides.
 
-- **Claude** (the lead): intake, mock, plan, task briefs, review, security check, merges, STATE.md, the final report. Claude writes code itself for the `quick` lane, for small review fixes, and for tasks tagged `[claude]`.
-- **Gemini** (the builder, in Antigravity): implements `[gemini]` tasks with **build-task**, and reviews `[claude]` tasks when asked (cross-model review).
+- **The lead** (Claude by default; Antigravity when `lead: gemini`): intake, mock, plan, task briefs, review, security check, merges, STATE.md, the final report. The lead writes code itself for the `quick` lane, for small review fixes, and for `[claude]` (lead-tier / high-risk) tasks.
+- **The builder** (Gemini in Antigravity): implements `[gemini]` (builder-tier) tasks with **build-task**, and reviews `[claude]` tasks when asked (cross-model review).
 - **Carls**: approves mocks and plans, picks between options, runs anything that needs his accounts.
 
-If Gemini is out of quota, Claude builds the task and writes `built by: claude (gemini unavailable)` in the report. If Claude is unavailable, Gemini may run a full playbook and writes `lead: gemini` in STATE.md. Work never waits on a tool.
+Task tags (`[claude]` / `[gemini]`) classify **risk**, not just vendor: `[claude]` marks lead-tier work (auth, ownership, payments, personal data, migrations, fuzzy specs) and is built by whoever holds the lead. If Gemini is out of quota, Claude builds `[gemini]` tasks and writes `built by: claude (gemini unavailable)` in the report. If Claude is unavailable, Antigravity may take the lead explicitly — follow `references/fallback-lead.md` (one lead at a time, logged switchover, review ladder, and handback). Work never waits on a tool.
 
 ## Project state: `.cstack/`
 
@@ -111,7 +113,7 @@ When asked "should I do X?", give a real answer. "This doesn't earn its place" i
 
 - Run `scripts/status.mjs` instead of reading every task file, and `scripts/check-task.mjs` before reading any diff.
 - Read files by path and section. Search before opening.
-- Claude writes briefs, not code, for tasks over about 30 lines.
+- The lead writes briefs, not code, for routine tasks over about 30 lines.
 - Don't paste large outputs into chat. Save them in `.cstack/proof/` and read back the exit code, first error and failing tests.
 - Keep sessions short (see Session boundaries) and use the cheap model for read-only exploration.
 - Pick the `quick` lane when it fits.

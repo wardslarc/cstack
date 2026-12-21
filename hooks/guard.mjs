@@ -71,7 +71,7 @@ process.stdin.on("end", () => {
 
   const msg = `cstack guard: ${reason}.`;
   if (isAntigravity(data)) {
-    process.stdout.write(JSON.stringify({ decision: "deny", reason: `${msg} Stop and report this command to the lead instead of running it.` }));
+    process.stdout.write(JSON.stringify({ decision: "deny", reason: `${msg} Stop and report this command to the lead (or ask Carls to run it if you are the lead).` }));
     process.exit(0);
   }
   process.stdout.write(JSON.stringify({

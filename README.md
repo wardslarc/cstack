@@ -1,6 +1,6 @@
 # cstack
 
-My engineering stack for AI-assisted development. **Claude leads, Gemini builds, I decide.**
+My engineering stack for AI-assisted development. **Claude leads, Gemini builds, I decide.** When Claude Code is unavailable, Antigravity can take the lead cleanly without dropping the bar.
 
 cstack borrows from the packs I reviewed and keeps it lean, about ten skills:
 
@@ -105,6 +105,17 @@ It is the handoff between Claude, Gemini and future sessions. Task status lives 
 | `scripts/doctor.mjs` | Checks node, git, agy, the scanners and the browser MCP, self-tests the guard, checks template copies |
 
 All live in `skills/dale-mode/scripts/`. No dependencies.
+
+## Changes in 0.4.0
+
+Fallback-lead support so work continues when Claude Code is unavailable (designed and cross-reviewed by Claude and Gemini):
+
+- **Single fallback reference.** All Antigravity-as-lead rules live in `skills/dale-mode/references/fallback-lead.md` (explicit logged switchover, one lead at a time, model roles, review ladder, handback).
+- **Risk-based tags.** `[claude]` and `[gemini]` stay, redefined by risk (`[claude]` = lead-tier, built by whoever holds the lead; `[gemini]` = builder-tier).
+- **3-tier model roles.** Explorer (`flash`), Builder (default / Orchestrator), and Lead & full reviewer (pure flagship reasoning). Third-party Claude inside Antigravity is cost-limited to Tier-2 full-diff reviews unless Carls opts in.
+- **Parseable cross-family tracking.** Reviews now record `cross-family: yes | no`. `status.mjs` and `ship` flag any `full`-tier task with `cross-family: no`; shipping one requires Carls's explicit go naming those tasks plus a recorded entry in `decisions.md`, and Claude catches up on them first on handback.
+- **Worktree dispatch fix.** Dropped `invoke_subagent` with `Workspace: "branch"` (which conflicted with git worktrees); parallel waves use `git worktree` + `agy -p --mode auto` from each worktree (or manual fresh sessions).
+- **Guard & doctor.** Guard stays `deny` in Antigravity with lead-aware wording; `doctor.mjs` now checks `claude` CLI and summarizes Antigravity's lead-grade models.
 
 ## Changes in 0.3.0
 

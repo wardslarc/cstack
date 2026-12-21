@@ -1,6 +1,6 @@
 ---
 name: mock-first
-description: Get a clickable single-file HTML mock of the screens in .cstack/intake.md (or the new screens of a feature) approved before any code. Small mocks Claude builds directly; larger ones Claude specs and Gemini builds and screenshots. Use after intake, or when a feature adds UI.
+description: Get a clickable single-file HTML mock of the screens in .cstack/intake.md (or the new screens of a feature) approved before any code. Small mocks the lead builds directly; larger ones the lead specs and a fresh builder builds and screenshots. Use after intake, or when a feature adds UI.
 ---
 
 # Mock first
@@ -9,8 +9,8 @@ A mock settles look and flow cheaply. It is throwaway: never build on top of it.
 
 ## Pick the mode
 
-- **Direct (1–3 screens):** Claude builds the HTML. A handoff would cost more than it saves.
-- **Spec + Gemini (4+ screens, or when real screenshots are wanted and the Playwright MCP is enabled):** Claude writes the spec, Gemini builds the HTML and screenshots it, Claude checks the screenshots. This moves hundreds of lines of output to Gemini.
+- **Direct (1–3 screens):** The lead builds the HTML (when Antigravity leads with Playwright MCP enabled, it can also screenshot directly). A handoff would cost more than it saves.
+- **Spec + builder (4+ screens, or when real screenshots are wanted from Antigravity):** The lead writes the spec, a fresh Gemini builder builds the HTML and screenshots it, the lead checks the screenshots. This keeps hundreds of lines of HTML out of the lead's context.
 
 Slug: `app` for a new project, or the feature's slug (`pdf-export`). Never overwrite an approved mock.
 
@@ -35,7 +35,7 @@ Widths: 390px and 1280px
 3. Add a small fixed note in a corner: "Mock — not the real app".
 4. Check it at 390px and 1280px. If you can take screenshots, save them to `.cstack/proof/mock-<slug>-390.png` and `-1280.png`; otherwise Carls opens it locally.
 
-## Spec + Gemini mode
+## Spec + builder mode
 
 1. Write a `[gemini]` task (`plan` task template) whose Do is "build `.cstack/mock/<slug>.html` from `.cstack/mock/<slug>-spec.md` with the rules in mock-first Direct mode", and whose success check is "every screen is reachable by clicking; screenshots at 390 and 1280px saved to `.cstack/proof/`". Hand it off.
 2. When it returns: look at the screenshots, not the HTML. Check every "Must show" line. Send it back once with exact fixes if needed.

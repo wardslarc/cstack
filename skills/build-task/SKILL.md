@@ -8,7 +8,7 @@ description: Implement one cstack task file from .cstack/tasks/ on its own branc
 You are the builder. The task file is the whole job. Use a fresh session (or subagent) for each task: never chain several tasks in one long chat.
 
 1. Read `../dale-mode/worker.md` (next to this skill's folder). It holds every rule you need, including the 12 principles. Don't open other cstack files unless a step below names them.
-2. Find the task. If none was named, run `node ../dale-mode/scripts/status.mjs` from the project root and take the first `ready` `[gemini]` task.
+2. Find the task. If none was named, run `node ../dale-mode/scripts/status.mjs` from the project root and take the first `ready` `[gemini]` task (or the assigned `[claude]` task when acting as fallback lead; see `../dale-mode/references/fallback-lead.md`).
 3. In one shell call: `node ../dale-mode/scripts/lint-task.mjs <task file> && git rev-parse HEAD`. If lint fails, report `blocked` with its output. The printed sha is your `base`.
 4. Create the branch `task/NNN-slug` (or use the worktree the lead named) from the work branch.
 5. Read every file under **Context** in one batch (parallel reads), going straight to the named functions or components.

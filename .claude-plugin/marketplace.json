@@ -8,7 +8,7 @@
     {
       "name": "cstack",
       "description": "Claude leads, Gemini builds. Mock first, proof before done, security check before ship.",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "source": "./",
       "author": {
         "name": "Carls Dale Escalo"

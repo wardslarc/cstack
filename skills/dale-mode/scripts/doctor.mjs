@@ -20,7 +20,8 @@ function version(cmd, args = ["--version"]) {
 const TOOLS = [
   { name: "node", need: "required", hint: "https://nodejs.org" },
   { name: "git", need: "required", hint: "https://git-scm.com" },
-  { name: "agy", need: "for Antigravity dispatch", hint: "Antigravity CLI" },
+  { name: "claude", need: "lead in Claude Code (optional if Antigravity leads)", hint: "https://docs.anthropic.com/en/docs/claude-code" },
+  { name: "agy", need: "for Antigravity dispatch and fallback lead", hint: "Antigravity CLI" },
   { name: "npm", need: "dependency audit (Node projects)", hint: "comes with node" },
   { name: "gitleaks", need: "security-check: secrets", hint: "https://github.com/gitleaks/gitleaks#installing (or: brew install gitleaks / winget install gitleaks)" },
   { name: "osv-scanner", need: "security-check: dependencies", hint: "https://google.github.io/osv-scanner/installation/ (or: go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest)" },
@@ -64,7 +65,7 @@ if (existsSync(guard)) {
   console.log("  Note: this tests the script. To confirm Antigravity actually calls it, ask Gemini to run `rm -rf cstack-guard-test` in a scratch folder: it should be refused.");
 }
 
-// Browser MCP for screenshots (Antigravity)
+// Browser MCP and lead-grade models (Antigravity)
 if (version("agy")) {
   console.log("\nAntigravity browser");
   try {
@@ -74,6 +75,20 @@ if (version("agy")) {
     else if (/disabled/i.test(row)) console.log(`  disabled ${row.trim().split(/\s+/)[0]}: enable it (agy mcp) before asking Gemini for screenshots`);
     else console.log(`  ok       ${row.trim().split(/\s+/)[0]} enabled`);
   } catch { console.log("  unknown  `agy mcp list` failed"); }
+
+  console.log("\nAntigravity lead-grade models");
+  try {
+    const out = execFileSync("agy", ["models"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], shell: win, timeout: 20000 });
+    const ids = out.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "").split(/[\r\n]+/)
+      .map(l => l.trim().match(/^([a-z0-9][a-z0-9._-]+)\s+\S/i)?.[1])
+      .filter(Boolean);
+    const flagship = ids.filter(id => /(?:neon|carbon|pro|ultra)/i.test(id) && !/orchestrator/i.test(id));
+    const orchestrators = ids.filter(id => /orchestrator/i.test(id));
+    const claude = ids.filter(id => /^claude-/i.test(id));
+    console.log(`  ${flagship.length ? "ok     " : "missing"} flagship reasoning   ${flagship.length ? `${flagship.length} available (high-risk builds & full reviews)` : "none listed"}`);
+    console.log(`  ${orchestrators.length ? "ok     " : "missing"} orchestrator         ${orchestrators.length ? `${orchestrators.length} available (lead & routine builds)` : "none listed"}`);
+    console.log(`  ${claude.length ? "ok     " : "none   "} third-party Claude   ${claude.length ? `${claude.length} available (Tier-2 full-diff review only)` : "not on this plan (Tier-3 Gemini review still works)"}`);
+  } catch { console.log("  unknown  `agy models` failed"); }
 }
 
 // Inline template copies must match references/templates.md
