@@ -3,7 +3,8 @@
 // Usage: node check-ui.mjs <url | file.html> [--steps steps.json] [--out .cstack/proof] [--name slug] [--widths 390,1280]
 // Steps (walk a task, or log in): [{"click":"Save"}, {"fill":["#email","$TEST_EMAIL"]}, {"press":"Enter"}, {"expect":"Sale saved"}]
 //   click takes visible text or a CSS selector. "$TEST_..." in fill is read from the environment, so no password goes in the file.
-//   Those values are only typed into the site being checked, and never printed. Use test accounts: the -after screenshot shows what the page shows.
+//   Those values are only typed into the site being checked, and never printed. Use test accounts: the screenshot taken after the steps
+//   (<name>-<width>-<steps file>-after.png, so each task keeps its own) shows what the page shows.
 // Exit 0 no FAIL, 1 any FAIL, 2 could not run. No packages needed (Node 22+). Runs axe-core too if the project has it.
 // It does not judge looks: open the screenshots for that.
 
@@ -257,6 +258,7 @@ async function main() {
     if (steps.some(s => "press" in s && !(s.press in KEYS))) quit(`press takes one of: ${Object.keys(KEYS).map(k => k === " " ? "space (\" \")" : k).join(", ")}`);
   }
   const name = (opt.name || (isUrl ? new URL(target).pathname : basename(rest[0]).replace(/\.\w+$/, ""))).replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "") || "page";
+  const task = opt.steps ? basename(opt.steps).replace(/\.\w+$/, "").replace(/[^\w-]+/g, "-") : "";
   const out = opt.out || join(".cstack", "proof");
   mkdirSync(out, { recursive: true });
 
@@ -276,7 +278,7 @@ async function main() {
   try {
     cdp = await connect(browser.url);
     for (const width of widths) {
-      const r = await checkWidth(cdp, { target, width, steps, axe, shot: join(out, `${name}-${width}`) });
+      const r = await checkWidth(cdp, { target, width, steps, task, axe, shot: join(out, `${name}-${width}`) });
       failed += r.fail.length;
       console.log(`\n${width}px  ${r.shots.join("  ")}`);
       for (const f of r.fail) console.log(`  FAIL ${f}`);
@@ -289,7 +291,7 @@ async function main() {
   return failed ? 1 : 0;
 }
 
-async function checkWidth(cdp, { target, width, steps, axe, shot }) {
+async function checkWidth(cdp, { target, width, steps, task, axe, shot }) {
   const phone = width < 600, fail = [], warn = [], shots = [];
   const secrets = steps.filter(s => s.fill && ENV.test(s.fill[1])).map(s => process.env[s.fill[1].slice(1)]);
   const clean = t => redact(String(t), secrets);
@@ -409,7 +411,7 @@ async function checkWidth(cdp, { target, width, steps, axe, shot }) {
         if (problem) { fail.push(`${where}: ${problem}`); break; }
         await sleep(300);
       }
-      await snap("-after");
+      await snap(`-${task}-after`);
     }
     for (const e of [...errors].slice(0, 5)) fail.push(`console error: ${e.slice(0, 200)}`);
   } catch (e) { fail.push(clean(e.message).split("\n")[0]); }

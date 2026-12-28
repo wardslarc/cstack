@@ -56,7 +56,7 @@ passes("janky, broad and slow transitions warn", page(`<button id="a">A</button>
 });
 const sale = page(`<label>Item <input id="item"></label><button onclick="setTimeout(()=>o.textContent='Saved '+item.value,200)">Save sale</button><p id="o"></p>`);
 passes("walks a task and reads values from the environment", sale, { steps: [{ fill: ["#item", "$TEST_ITEM"] }, { click: "Save sale" }, { expect: "Saved Pandesal" }], env: { TEST_ITEM: "Pandesal" } },
-  r => assert.ok(existsSync(join(r.dir, "p-390-after.png"))));
+  r => assert.ok(existsSync(join(r.dir, "p-390-s-after.png")), "named after its steps file, so a second task does not overwrite it"));
 fails("a task that does not finish", sale, /FAIL step 1 \(expect Saved\)/, { steps: [{ expect: "Saved" }] });
 fails("a button hidden under something", page(`<button>Pay</button><div style="position:fixed;inset:0">x</div>`), /FAIL step 1 \(click Pay\): something covers it/, { steps: [{ click: "Pay" }] });
 passes("content revealed on scroll is really shown before the screenshot", page(`<div style="height:2000px"></div><p id="r" style="opacity:0;transition:opacity .2s">Hi</p>
