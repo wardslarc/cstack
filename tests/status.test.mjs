@@ -97,7 +97,7 @@ describe("status", { concurrency: 8 }, () => {
     assert.doesNotMatch(r.out, /ready:/);
   });
   test("no pass counts on a detached commit", async t => {
-    const p = project(t, { tasks: { "003-demo.md": brief() + review() } });
+    const p = project(t, { tasks: { "003-demo.md": brief() + report({ base: "x" }) + review() } });
     assert.match((await p.run("status.mjs")).out, /1 passed/);
     p.git(["checkout", "-q", "--detach"]);
     assert.match((await p.run("status.mjs")).out, /0 passed[^]*not on the work branch/);
@@ -108,6 +108,15 @@ describe("status", { concurrency: 8 }, () => {
     const r = await p.run("status.mjs");
     assert.match(r.out, /0 superseded/);
     assert.doesNotMatch(r.out, /missing task 009/);
+  });
+  test("no pass counts on a branch that is not the work branch", async t => {
+    const p = project(t, { tasks: { "003-demo.md": brief() + report({ base: "x" }) + review() } });
+    p.git(["checkout", "-qb", "helper"]);
+    assert.match((await p.run("status.mjs")).out, /0 passed[^]*not on the work branch/);
+  });
+  test("a pass without a report does not count", async t => {
+    const p = project(t, { tasks: { "003-demo.md": brief() + review() } });
+    assert.match((await p.run("status.mjs")).out, /0 passed, 1 built[^]*a pass with no report/);
   });
   test("client profile: gitignored .cstack still works from the main checkout", async t => {
     const p = project(t);
@@ -129,7 +138,7 @@ describe("status", { concurrency: 8 }, () => {
     assert.match((await p.run("status.mjs", [], join(p.dir, "app"))).out, /1 built/);
   });
   test("full-tier pass without cross-family review is flagged", async t => {
-    const p = project(t, { tasks: { "003-demo.md": brief({ tag: "claude" }) + review({ tier: "full", cross: "no" }) } });
+    const p = project(t, { tasks: { "003-demo.md": brief({ tag: "claude" }) + report({ base: "x" }) + review({ tier: "full", cross: "no" }) } });
     assert.match((await p.run("status.mjs")).out, /needs cross-family review[^\n]*\n  003/);
   });
 });

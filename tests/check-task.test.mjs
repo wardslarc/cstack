@@ -94,6 +94,32 @@ describe("check-task", { concurrency: 8 }, () => {
   verdict("allowed dependency change is a warning", 0, /^WARN 003[^]*Allowed: zod/, { briefOpts: { allowed: "zod" } }, { files: { "package.json": "{}\n" } });
   verdict("STATE.md edit", 1, /edited \.cstack\/STATE\.md/, {}, { files: { ".cstack/STATE.md": "x\n" } });
 
+  verdict("a pass written into another task", 1, /edited \.cstack\/tasks\/004-next\.md/, {}, { files: { ".cstack/tasks/004-next.md": brief({ num: "004" }) + review() } });
+  for (const f of ["plan.md", "decisions.md"]) verdict(`${f} edit`, 1, /\(lead only\)/, {}, { files: { [`.cstack/${f}`]: "x\n" } });
+  test("moving a forbidden file away is caught", async t => {
+    const p = project(t, { tasks: { "003-demo.md": brief({ dont: "lib/" }) } });
+    p.write("lib/a.js", "const a = 1;\nconst b = 2;\n");
+    p.commit();
+    const w = p.worktree();
+    p.git(["mv", "lib/a.js", "b.js"], w);
+    p.write(".cstack/tasks/003-demo.md", brief() + report({ base: p.git(["rev-parse", "HEAD"]) }), w);
+    p.commit(w);
+    assert.match((await p.run("check-task.mjs", ["003"])).out, /touched forbidden path lib\/a\.js/);
+  });
+  test("lead-only files are protected in a subfolder project too", async t => {
+    const p = project(t);
+    p.write("app/.cstack/tasks/003-demo.md", brief());
+    p.write("app/.cstack/STATE.md", "# Sub\n\nwork branch: work\n");
+    p.commit();
+    const w = p.worktree();
+    p.write("app/.cstack/tasks/003-demo.md", brief() + report({ base: p.git(["rev-parse", "HEAD"]) }), w);
+    p.write("app/.cstack/STATE.md", "x\n", w);
+    p.commit(w);
+    const r = await p.run("check-task.mjs", ["003"], join(p.dir, "app"));
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /edited \.cstack\/STATE\.md/);
+    assert.doesNotMatch(r.out, /003-demo\.md \(lead only\)/);
+  });
   verdict("gitleaks finding", 1, /gitleaks found a secret/, { gitleaks: 1 });
   verdict("gitleaks crash is not a pass", 0, /^WARN 003[^]*NOT SCANNED for secrets: gitleaks failed/, { gitleaks: 2 });
   verdict("missing gitleaks is not a pass", 0, /^WARN 003[^]*NOT SCANNED for secrets: gitleaks is missing/, { gitleaks: null });

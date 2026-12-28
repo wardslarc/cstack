@@ -8,7 +8,7 @@
 import { readdirSync, existsSync, writeFileSync, mkdirSync, copyFileSync, statSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
-import { currentBranch, isOwnFile, lastSection, readTask, taskBranch, worktrees } from "./task-files.mjs";
+import { currentBranch, isOwnFile, lastSection, onWorkBranch, readTask, taskBranch, worktrees } from "./task-files.mjs";
 
 const [num, rootArg] = process.argv.slice(2);
 if (!num) { console.error("usage: node check-task.mjs <NNN> [project root]"); process.exit(2); }
@@ -51,12 +51,14 @@ const range = `${base}..refs/heads/${branch}`;
 
 const results = [];
 const add = (level, msg) => results.push({ level, msg });
-if (here !== work) add("WARN", `not on ${work}, so the brief may be the builder's own copy: switch to ${work} and rerun`);
+if (!onWorkBranch(root, work)) add("WARN", `not on ${work}, so the brief may be the builder's own copy: switch to ${work} and rerun`);
 const verdict = lastSection(text, "Review");
 if (verdict && verdict.index > report.index && /^pass/i.test(verdict.field("result"))) add("WARN", "the task branch already carries a passed review: ignore it unless the lead wrote it");
 
 let changed;
-try { changed = git("diff", "--name-only", range).split("\n").filter(Boolean); }
+// Paths as seen from the project folder, unquoted, and with both ends of a rename.
+const prefix = git("rev-parse", "--show-prefix").trim();
+try { changed = git("diff", "--name-only", "--no-renames", "-z", range).split("\0").filter(Boolean).map(f => (f.startsWith(prefix) ? f.slice(prefix.length) : `/${f}`)); }
 catch (e) { console.log(`FAIL ${file}: ${e.message}`); process.exit(1); }
 
 // 1. Don't touch
@@ -81,8 +83,9 @@ if (depChanged.length) {
   else add("WARN", `dependency files changed (${depChanged.join(", ")}). Allowed: ${allowed}. Confirm nothing else was added.`);
 }
 
-// 3. Builder must not edit STATE.md
+// 3. Builder must not edit STATE.md, the plan or another task: a pass written there would look like the lead's after the merge
 if (changed.some(f => f === ".cstack/STATE.md")) add("FAIL", "the builder edited .cstack/STATE.md (lead only)");
+for (const f of changed) if (/^\.cstack\/(?:plan\.md|decisions\.md|tasks\/.*)$/i.test(f) && f !== `.cstack/tasks/${file}`) add("FAIL", `the builder edited ${f} (lead only)`);
 
 // 4. Secrets
 let gitleaks = false;

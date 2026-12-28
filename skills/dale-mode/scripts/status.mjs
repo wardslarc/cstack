@@ -5,7 +5,7 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
-import { lastSection, onBuilderCopy, readTask, taskBranch, worktrees } from "./task-files.mjs";
+import { lastSection, onWorkBranch, readTask, taskBranch, worktrees } from "./task-files.mjs";
 
 const root = process.argv[2] || process.cwd();
 const dir = join(root, ".cstack");
@@ -32,7 +32,7 @@ if (existsSync(statePath)) {
 // Tasks
 const tasksDir = join(dir, "tasks");
 const trees = worktrees(root);
-const builderCopy = onBuilderCopy(root);
+const builderCopy = !onWorkBranch(root, state["work branch"]);
 const tasks = existsSync(tasksDir)
   ? readdirSync(tasksDir).filter(f => /^\d+.*\.md$/.test(f)).sort().map(f => parseTask(f, readTask(root, f, trees)))
   : [];
@@ -52,7 +52,7 @@ function parseTask(file, { brief, text }) {
   if (review && /superseded/i.test(review.field("result") + " " + text.slice(review.index))) status = "superseded";
   // Only the lead passes or retires a task, so that counts only when this checkout's own copy is the newest one.
   // readTask returns the brief itself in that case; anything else came from the task branch and could be the builder's.
-  const unverified = (status === "passed" || status === "superseded") && (builderCopy || text !== brief);
+  const unverified = (status === "passed" || status === "superseded") && (builderCopy || text !== brief || (status === "passed" && !report));
   if (unverified) status = "built";
   const sumField = k => [...text.matchAll(new RegExp(`^${k}:\\s*(\\d+)`, "gim"))].reduce((a, m) => a + Number(m[1]), 0);
   const sections = text.split(/^## /m).slice(1);
@@ -94,7 +94,7 @@ for (const t of tasks) {
 const drift = [];
 if (builderCopy) drift.push("not on the work branch: these may be a builder's copies, so no pass counts here. Switch to the work branch and rerun");
 for (const t of tasks) {
-  if (t.status === "built" && !(t.unverified && builderCopy)) drift.push(t.unverified ? `${t.num} has a verdict only on its task branch: act on it only if you know the lead wrote that review, otherwise review it` : `${t.num} built, not reviewed`);
+  if (t.status === "built" && !(t.unverified && builderCopy)) drift.push(t.unverified ? `${t.num} has a verdict only on its task branch, or a pass with no report: act on it only if you know the lead wrote that review, otherwise review it` : `${t.num} built, not reviewed`);
   if (t.status === "passed" && !isMerged(t)) drift.push(`${t.num} passed, not merged (${t.branch})`);
   if (t.tag === "untagged") drift.push(`${t.num} has no [gemini]/[claude] tag`);
   for (const d of t.deps) if (!byNum[d]) drift.push(`${t.num} depends on missing task ${d}`);

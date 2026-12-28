@@ -30,8 +30,12 @@ export function isOwnFile(dir, path) {
 
 export const taskBranch = file => `task/${file.replace(/\.md$/, "")}`;
 export const currentBranch = root => (git(root, "branch", "--show-current") || "").trim();
-// On a task branch, or a detached commit, every file here may be a builder's copy.
-export const onBuilderCopy = root => git(root, "rev-parse", "--git-dir") !== null && /^(?:task\/.*)?$/.test(currentBranch(root));
+// The lead's own files are only on the work branch. On a task branch, any other branch or a detached commit, they may be a builder's copies.
+export function onWorkBranch(root, work) {
+  if (git(root, "rev-parse", "--git-dir") === null) return true; // not a git project: there is only one copy
+  const here = currentBranch(root);
+  return here !== "" && !here.startsWith("task/") && (!work || here === work);
+}
 
 // The last "## Report" or "## Review" section. Both scripts must use this one parser, so they can never disagree about a file.
 export function lastSection(text, name) {
