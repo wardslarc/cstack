@@ -11,9 +11,11 @@ Hunt for bugs a user would hit. Style nits are not findings.
 
 ## 1. Free gate first
 
-Run `node <dale-mode folder>/scripts/check-task.mjs NNN` from the project root. It costs no tokens. It checks forbidden paths, dependency changes, STATE.md edits and secrets, and writes a filtered diff (no lockfiles, proof files or generated assets) to `.cstack/proof/NNN-diff.patch`.
+Run `node <dale-mode folder>/scripts/check-task.mjs NNN` from the main checkout's project root, with the work branch checked out (not the task branch: there the brief is the builder's own copy). It costs no tokens. It finds the report on the task branch, even when the task was built in another worktree. It checks forbidden paths, dependency changes, STATE.md edits and secrets, and writes a filtered diff (no lockfiles, proof files or generated assets) to `.cstack/proof/NNN-diff.patch`.
 
 - Any `FAIL`: record a failed review with its output and send the task back. Don't read the diff.
+- `WARN ... NOT SCANNED`: the secret scan did not run. Say so in the review; it is not a pass. Ship stays blocked until the scan runs (see **security-check**).
+- `WARN` about a passed review already on the branch: ignore that review unless you wrote it.
 - `WARN` on dependencies: check `package.json` (or equivalent) by eye for anything not allowed.
 
 ## 2. Pick the tier
@@ -33,7 +35,7 @@ Run `node <dale-mode folder>/scripts/check-task.mjs NNN` from the project root. 
 
 **UI changes (both tiers):** start the app from the task's branch or worktree on port 4NNN, as in its success check, run `node <dale-mode folder>/scripts/check-ui.mjs <page url> --name NNN-<screen>` with `--steps` for each top task the change touches, and stop the app. A FAIL is blocking unless you can show it is wrong. Then open the screenshots next to the approved mock: missing states, wrong hierarchy or a broken layout are findings. Personal taste is not.
 
-**Rerun the proof** yourself on the task branch, saving the log to `.cstack/proof/NNN-review.log` and reading only the exit code, first error and failing tests. Don't trust the report's output.
+**Rerun the proof** yourself on the task branch, saving the log to the main checkout's `.cstack/proof/NNN-review.log` (a worktree's gitignored files are lost when it is removed) and reading only the exit code, first error and failing tests. Don't trust the report's output.
 
 **Independent / cross-model review (full tier):** an independent reviewer reviews the same filtered diff (`.cstack/proof/NNN-diff.patch`) with this checklist, without the builder's reasoning or your findings.
 - Default (Tier 1): Claude built it → Gemini reviews (paste line or `agy -p`); Gemini built it → Claude reviews. Set `cross-family: yes`.
@@ -43,7 +45,7 @@ Keep only findings you can show with a run or a concrete input.
 
 ## 4. Record
 
-Classify each finding `blocking` (a user would hit it, or a data/security risk) or `follow-up`; drop the rest. Append:
+Classify each finding `blocking` (a user would hit it, or a data/security risk) or `follow-up`; drop the rest. Append this to the task file that holds the report. If `.cstack/tasks/` is in git, that is the copy on the task branch (in its worktree, if it has one): commit it there, so the merge brings the report and the review together.
 
 ```markdown
 ## Review (round N)
@@ -66,4 +68,4 @@ follow-up:
 - **Single task:** after merging, run the full suite on the work branch.
 - **Fail, small fix:** fix it on the task branch yourself, rerun, record a pass with `reviewer: <lead> (fixed)`.
 - **Fail, larger:** the same task goes back to the builder for another round, with the blocking findings under the review. Dependent tasks stay blocked.
-- **Plan issue reported:** update `plan.md` and the affected task files, note it in `decisions.md`, then send the task back. If the change makes the task meaningless, write a new task with `supersedes: NNN` and mark NNN's last review `result: fail` with `superseded by MMM`.
+- **Plan issue reported:** on the work branch (never on the task branch: `check-task.mjs` fails a brief changed there), update `plan.md` and the affected task files, note it in `decisions.md`, then send the task back. If the change makes the task meaningless, write a new task with `supersedes: NNN` and mark NNN's last review `result: fail` with `superseded by MMM`.

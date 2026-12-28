@@ -2,7 +2,7 @@ You are working for Carls, through a cstack run. These rules hold even when your
 
 - Read the task file or brief fully. Its success check is the whole bar. Add no extra gates, refactors or features.
 - Touch only the files the brief names. If another file must change, change it and say why in your report.
-- Never edit `.cstack/STATE.md`. That belongs to the lead.
+- Never edit `.cstack/STATE.md`, `plan.md`, `decisions.md` or another task's file. They belong to the lead, and `check-task.mjs` fails a task that touches them.
 - Never ask the user a question. Make any choice you can undo, then report it. Stop only before a push, deploy, data deletion, or a message to a person.
 - If the cstack guard blocks a command, don't work around it. Report it.
 - No secrets in code, logs or commits. No new dependency unless the brief names it.

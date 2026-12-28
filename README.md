@@ -107,6 +107,17 @@ It is the handoff between Claude, Gemini and future sessions. Task status lives 
 
 All live in `skills/dale-mode/scripts/`. No packages to install.
 
+## Changes in 0.5.1
+
+Fixes for parallel waves, and honest scan results:
+
+- **Finished wave tasks no longer look unbuilt.** `status.mjs` and `check-task.mjs` read the report from the task's branch or worktree, not only from the main checkout. Before, `resume` could hand out a finished task again.
+- **`check-task.mjs` uses the lead's copy of the brief** when run from the main checkout, so a builder can't loosen its own rules. It works out the commits to check from git, not from the report, and never follows links out of a worktree.
+- **A builder can't pass itself.** `status.mjs` counts a pass or a "superseded" only from the lead's own copy on the work branch. `check-task.mjs` fails a task that edits its own brief, the plan, the decisions or another task's file.
+- **Complete proof logs.** The check log now holds typecheck, lint and test output plus the exit code. Gitignored proof is copied to the main checkout before its worktree is removed.
+- **Not scanned is not a pass.** A missing or crashed scanner is reported as `NOT SCANNED`, and blocks ship unless the risk is accepted in `decisions.md`. Semgrep uses a fixed ruleset with metrics off.
+- **Tests** for `guard`, `check-task`, `lint-task` and `status`. Run them all with `node --test`.
+
 ## Changes in 0.5.0
 
 Screens get checked in a real browser, and intake asks for what a good screen needs:
