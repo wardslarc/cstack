@@ -11,7 +11,7 @@ Goal: one page that says what to build, for whom, and what "done" means, before 
 
 1. Collect what exists: the requester's message, any form they filled, screenshots, links, an existing repo.
 2. Fill the template below. Write only what the sources say or what Carls tells you. Mark everything else `assumed:` with your best guess.
-3. Find the gaps that would change scope, cost or the stack (for example: login needed? payments? how many users? offline? which devices?). Ask them all in one message, as multiple choice where you can. Do not ask about things you can decide and change later.
+3. Find the gaps that would change scope, cost or the stack (for example: login needed? payments? how many users? offline? which devices? existing brand?). Ask them all in one message, as multiple choice where you can. Do not ask about things you can decide and change later.
 4. Save to `.cstack/intake.md`.
 
 ## Template
@@ -31,6 +31,9 @@ date: <YYYY-MM-DD>
 ## Users
 <Who uses it and what they do most.>
 
+## Top 3 tasks
+1. <Who> <does what>, on <device, place>, <how often>. Done when <what they see>.
+
 ## Must have (v1)
 - ...
 
@@ -42,6 +45,11 @@ date: <YYYY-MM-DD>
 - Budget / deadline: ...
 - Data & privacy: <personal data? who can see what?>
 - Integrations: ...
+
+## Look and content
+- Brand: <logo, colors, fonts, Figma or existing site, with paths or links; or "none">
+- Real content: <actual names, prices, photos and text to use; list what is still missing>
+- Likes / dislikes: <2-3 products the users already like and one they don't, and why>
 
 ## Success check
 <How the requester will judge it works. Concrete: "a cashier can record a sale in under 10 seconds".>

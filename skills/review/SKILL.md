@@ -5,11 +5,13 @@ description: Review a returned cstack task (or a wave of them, or a branch) for 
 
 # Review
 
+`<dale-mode folder>` is the absolute path of the `dale-mode` folder next to this skill's folder.
+
 Hunt for bugs a user would hit. Style nits are not findings.
 
 ## 1. Free gate first
 
-Run `node ../dale-mode/scripts/check-task.mjs NNN` from the project root. It costs no tokens. It checks forbidden paths, dependency changes, STATE.md edits and secrets, and writes a filtered diff (no lockfiles, proof files or generated assets) to `.cstack/proof/NNN-diff.patch`.
+Run `node <dale-mode folder>/scripts/check-task.mjs NNN` from the project root. It costs no tokens. It checks forbidden paths, dependency changes, STATE.md edits and secrets, and writes a filtered diff (no lockfiles, proof files or generated assets) to `.cstack/proof/NNN-diff.patch`.
 
 - Any `FAIL`: record a failed review with its output and send the task back. Don't read the diff.
 - `WARN` on dependencies: check `package.json` (or equivalent) by eye for anything not allowed.
@@ -21,7 +23,7 @@ Run `node ../dale-mode/scripts/check-task.mjs NNN` from the project root. It cos
 | **light** | `[gemini]` task that touches none of: auth, ownership, payments, personal data, migrations | Read the filtered diff, rerun the success check, check the brief's Do/Don't. |
 | **full** | `[claude]` task, or anything touching the list above | Everything in light, plus the full checklist below, plus **cross-model review** (required). |
 
-## 3. Read the diff (full tier: all of it; light tier: first two lines)
+## 3. Read the diff (full tier: all of it; light tier: first two lines, plus UI changes)
 
 - Wrong behavior: logic errors, off-by-one, wrong condition, missing `await`, empty or null cases a user can reach.
 - Fit with the brief: every Do done, no Don't broken, no files changed outside the brief without a reason.
@@ -29,11 +31,14 @@ Run `node ../dale-mode/scripts/check-task.mjs NNN` from the project root. It cos
 - Security: input not validated at the boundary, SQL or HTML built from strings, auth or ownership not checked on the server, wide CORS.
 - Errors: failures swallowed silently, or raw stack traces shown to users.
 
+**UI changes (both tiers):** start the app from the task's branch or worktree on port 4NNN, as in its success check, run `node <dale-mode folder>/scripts/check-ui.mjs <page url> --name NNN-<screen>` with `--steps` for each top task the change touches, and stop the app. A FAIL is blocking unless you can show it is wrong. Then open the screenshots next to the approved mock: missing states, wrong hierarchy or a broken layout are findings. Personal taste is not.
+
 **Rerun the proof** yourself on the task branch, saving the log to `.cstack/proof/NNN-review.log` and reading only the exit code, first error and failing tests. Don't trust the report's output.
 
 **Independent / cross-model review (full tier):** an independent reviewer reviews the same filtered diff (`.cstack/proof/NNN-diff.patch`) with this checklist, without the builder's reasoning or your findings.
 - Default (Tier 1): Claude built it → Gemini reviews (paste line or `agy -p`); Gemini built it → Claude reviews. Set `cross-family: yes`.
 - Claude Code unavailable (Tier 2 / Tier 3): follow the review ladder in `../dale-mode/references/fallback-lead.md` (third-party Claude in `agy` for `cross-family: yes`, or a fresh pure-flagship Gemini review for `cross-family: no`).
+For UI, give the independent reviewer the saved screenshots with the diff; it does not start the app.
 Keep only findings you can show with a run or a concrete input.
 
 ## 4. Record

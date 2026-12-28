@@ -5,6 +5,8 @@ description: Turn an approved intake and mock into an architecture summary with 
 
 # Plan
 
+`<dale-mode folder>` is the absolute path of the `dale-mode` folder next to this skill's folder.
+
 Output: a plan a builder with no context can follow, one task at a time, each ending in a check.
 
 Before planning, search `.cstack/learnings/` for the areas, libraries and features involved. Carry each matching lesson into the relevant task's **Context → Learnings** or **Don't**.
@@ -32,7 +34,8 @@ Before planning, search `.cstack/learnings/` for the areas, libraries and featur
    Revisit if: ...
    ```
 
-4. **Tasks.** Break the build into tasks that are each **one complete vertical slice** (for example: the quote list, from query to screen, with its test), about 100 to 350 lines of change. Each task has a fixed startup cost, so a medium feature should be 3 or 4 tasks, not 10. The success check must cover the whole slice. Order tasks so each can be checked alone: setup and data model first. In **Context**, point to files plus function or component names; line numbers only as hints. Write each to `.cstack/tasks/NNN-slug.md` using the task template in `../dale-mode/references/templates.md`, and list them in `plan.md`. Lint each: `node ../dale-mode/scripts/lint-task.mjs <file>`.
+4. **Tasks.** Break the build into tasks that are each **one complete vertical slice** (for example: the quote list, from query to screen, with its test), about 100 to 350 lines of change. Each task has a fixed startup cost, so a medium feature should be 3 or 4 tasks, not 10. The success check must cover the whole slice. Order tasks so each can be checked alone: setup and data model first. In **Context**, point to files plus function or component names; line numbers only as hints. Write each to `.cstack/tasks/NNN-slug.md` using the task template in `../dale-mode/references/templates.md`, and list them in `plan.md`. Lint each: `node <dale-mode folder>/scripts/lint-task.mjs <file>`.
+   **UI work:** every UI task gets a `check-ui.mjs` run in its success check, with the steps file of each top task it completes. If the app needs a login, write `.cstack/mock/<slug>-steps-1-app.json` with the login steps first and name the `$TEST_` variables in the task, never their values. For the `client` profile, write the mock, spec and steps paths as absolute paths into the main checkout: worktrees don't have `.cstack/`.
 5. **Tag each task by risk** (not just vendor; whoever holds the lead builds `[claude]` tasks — see `../dale-mode/references/fallback-lead.md`):
    - `[gemini]` (builder-tier): well-specified implementation: CRUD, UI from the mock, tests, wiring.
    - `[claude]` (lead-tier): auth, ownership checks, payments, personal-data handling, migrations, fuzzy specs, integration across many modules.
@@ -41,4 +44,4 @@ Before planning, search `.cstack/learnings/` for the areas, libraries and featur
 
 ## Small mode (feature)
 
-Skip architecture. Update the security boundary if the feature touches auth, ownership or personal data. Append decisions. Add only the new tasks, numbered after the last one, and lint them.
+Skip architecture. Update the security boundary if the feature touches auth, ownership or personal data. Append decisions. Add only the new tasks, numbered after the last one, and lint them. The **UI work** rule above applies.

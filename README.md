@@ -77,8 +77,8 @@ Then back in Claude Code: `/cstack:dale-mode resume`. Claude reviews what Gemini
 | Skill | Who runs it | What it does |
 |---|---|---|
 | `dale-mode` | Claude | Router: picks the playbook, runs the rest |
-| `intake` | Claude | Request → `.cstack/intake.md` with profile (client / work / personal) |
-| `mock-first` | Claude | Clickable single-file HTML mock + approval record |
+| `intake` | Claude | Request → `.cstack/intake.md` with profile (client / work / personal), top 3 tasks, brand and real content |
+| `mock-first` | Claude | Clickable single-file HTML mock, checked in a real browser, + approval record |
 | `plan` | Claude | Architecture, decision log, task files tagged `[claude]` / `[gemini]` |
 | `handoff` | Claude | Readies a task for Gemini and gives you the paste line |
 | `build-task` | Gemini | Builds one task to its success check, commits, writes a report |
@@ -93,7 +93,7 @@ Then back in Claude Code: `/cstack:dale-mode resume`. Claude reviews what Gemini
   STATE.md  intake.md  mock/  decisions.md  plan.md  tasks/  learnings/  proof/  security-report.md
 ```
 
-It is the handoff between Claude, Gemini and future sessions. Task status lives in the task files; `STATE.md` holds only the phase and pointers, and only the lead edits it. What gets committed depends on the profile: all of it for personal projects, the plan, decisions and tasks for work, nothing for client repos.
+It is the handoff between Claude, Gemini and future sessions. Task status lives in the task files; `STATE.md` holds only the phase and pointers, and only the lead edits it. What gets committed depends on the profile: all of it for personal projects, the plan, mocks, decisions, tasks and learnings for work, nothing for client repos.
 
 ## Scripts
 
@@ -102,9 +102,21 @@ It is the handoff between Claude, Gemini and future sessions. Task status lives 
 | `scripts/status.mjs` | Prints the resume brief from the task files and git: ready tasks, blocked tasks, drift, and metrics (rounds, rework, attempts, sessions) |
 | `scripts/lint-task.mjs` | Fails a task file that is missing a goal, file paths, don'ts or a real success check |
 | `scripts/check-task.mjs` | Free pre-review gate: forbidden files, dependency changes, STATE.md edits, secrets; writes a filtered diff |
-| `scripts/doctor.mjs` | Checks node, git, agy, the scanners and the browser MCP, self-tests the guard, checks template copies |
+| `scripts/check-ui.mjs` | Opens a page at phone and desktop width, takes screenshots, walks a task from a steps file, and fails on sideways overflow, missing labels, console errors or motion that ignores "reduce motion". Needs a local Chrome or Chromium, and Node 22+ |
+| `scripts/doctor.mjs` | Checks node, git, agy, the scanners, a local Chrome or Chromium and the browser MCP, self-tests the guard, checks template copies |
 
-All live in `skills/dale-mode/scripts/`. No dependencies.
+All live in `skills/dale-mode/scripts/`. No packages to install.
+
+## Changes in 0.5.0
+
+Screens get checked in a real browser, and intake asks for what a good screen needs:
+
+- **`check-ui.mjs`.** Mock, build, review and ship all use it, in Claude Code and Antigravity, without Playwright. It uses axe-core too if the project already has it. It can't judge looks: open the screenshots for that.
+- **Steps files.** Each top task is written once in `.cstack/mock/` and walked through both the mock and the real app.
+- **Better intake.** Top 3 tasks, brand, real content, likes and dislikes. They carry into the mock spec and the UI tasks. Missing proof is marked, never invented.
+- **Large mocks** (4+ screens) go to a fresh Gemini session in the main checkout, not a build task.
+- **Before shipping** work or client UI, one real user tries the top tasks.
+- **Tried and dropped: separate flow, look and motion design steps.** In a blind A/B ranking of three sample projects (one person, one build per side), they won the landing page but lost the POS and the booking app, and used 1.16–1.36× as much. The code is in git history (`38f8952`).
 
 ## Changes in 0.4.0
 

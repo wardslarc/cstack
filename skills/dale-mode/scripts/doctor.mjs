@@ -5,6 +5,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, realpathSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { findBrowser } from "./check-ui.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pluginRoot = join(here, "..", "..", "..");
@@ -65,14 +66,18 @@ if (existsSync(guard)) {
   console.log("  Note: this tests the script. To confirm Antigravity actually calls it, ask Gemini to run `rm -rf cstack-guard-test` in a scratch folder: it should be refused.");
 }
 
+console.log("\nUI check (check-ui.mjs, used by Claude Code and Antigravity)");
+const browser = findBrowser();
+console.log(browser ? `  ok       ${browser}` : "  missing  no Chrome or Chromium: npx playwright install chromium-headless-shell");
+
 // Browser MCP and lead-grade models (Antigravity)
 if (version("agy")) {
   console.log("\nAntigravity browser");
   try {
     const out = execFileSync("agy", ["mcp", "list"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], shell: win, timeout: 15000 });
     const row = out.split("\n").find(l => /playwright|browser/i.test(l));
-    if (!row) console.log("  missing  no Playwright/browser MCP: mocks are checked by hand, not by screenshot");
-    else if (/disabled/i.test(row)) console.log(`  disabled ${row.trim().split(/\s+/)[0]}: enable it (agy mcp) before asking Gemini for screenshots`);
+    if (!row) console.log("  missing  no Playwright/browser MCP: check-ui.mjs takes screenshots without it");
+    else if (/disabled/i.test(row)) console.log(`  disabled ${row.trim().split(/\s+/)[0]}: only needed for browsing by hand; check-ui.mjs takes screenshots without it`);
     else console.log(`  ok       ${row.trim().split(/\s+/)[0]} enabled`);
   } catch { console.log("  unknown  `agy mcp list` failed"); }
 
