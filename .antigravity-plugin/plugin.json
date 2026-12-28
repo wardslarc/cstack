@@ -1,7 +1,7 @@
 {
   "name": "cstack",
   "displayName": "cstack",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Claude leads, Gemini builds — and Antigravity can take the lead when Claude is unavailable.",
   "suggestedPrompts": [
     "Build the next [gemini] task in .cstack/tasks",
