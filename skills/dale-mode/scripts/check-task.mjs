@@ -6,7 +6,7 @@
 // Usage: node check-task.mjs <NNN> [project root]   Exit 1 on any FAIL. Writes only to .cstack/proof/.
 
 import { readdirSync, existsSync, writeFileSync, mkdirSync, copyFileSync, statSync, lstatSync, readFileSync, realpathSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { currentBranch, isOwnFile, lastSection, onWorkBranch, readTask, taskBranch, worktrees } from "./task-files.mjs";
 
@@ -55,22 +55,26 @@ if (!onWorkBranch(root, work)) add("WARN", `not on ${work}, so the brief may be 
 const verdict = lastSection(text, "Review");
 if (verdict && verdict.index > report.index && /^pass/i.test(verdict.field("result"))) add("WARN", "the task branch already carries a passed review: ignore it unless the lead wrote it");
 
-let changed;
-// Paths as seen from the project folder, unquoted, and with both ends of a rename.
+let changed, fromRoot;
+// Every changed path, unquoted and with both ends of a rename: fromRoot as git sees it, changed as seen from the project folder.
 const prefix = git("rev-parse", "--show-prefix").trim();
-try { changed = git("diff", "--name-only", "--no-renames", "-z", range).split("\0").filter(Boolean).map(f => (f.startsWith(prefix) ? f.slice(prefix.length) : `/${f}`)); }
+try {
+  fromRoot = git("diff", "--name-only", "--no-renames", "-z", range).split("\0").filter(Boolean);
+  changed = fromRoot.map(f => (f.startsWith(prefix) ? f.slice(prefix.length) : `/${f}`));
+}
 catch (e) { console.log(`FAIL ${file}: ${e.message}`); process.exit(1); }
 
 // 1. Don't touch
 const dontLine = (brief.match(/^-\s*Don'?t touch:\s*(.+)$/im) || [])[1] || "";
 const forbidden = dontLine.split(/[,;]/).map(s => s.trim().replace(/^`|`$/g, "")).filter(s => s && !/^(none|n\/a|-)$/i.test(s));
 const toRe = p => {
-  if (!/[*?]/.test(p)) return new RegExp(`^${p.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\/$/, "")}(?:/.*)?$`);
+  if (!/[*?]/.test(p)) return new RegExp(`^${p.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\/$/, "")}(?:/.*)?$`, "i");
   const re = p.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*\*/g, "\u0000").replace(/\*/g, "[^/]*").replace(/\?/g, ".").replace(/\u0000/g, ".*");
-  return new RegExp(`^${re}$`);
+  return new RegExp(`^${re}$`, "i");
 };
-const forbiddenRes = forbidden.map(p => [p, toRe(p)]);
-for (const f of changed) for (const [p, re] of forbiddenRes) if (re.test(f)) add("FAIL", `touched forbidden path ${f} (Don't touch: ${p})`);
+// A brief may write a path from the project folder (also ../shared) or from the repo root: match both.
+const forbiddenRes = forbidden.map(p => [p, [posix.join(prefix, p), posix.normalize(p)].map(x => toRe(x.replace(/^\//, "")))]);
+for (const f of fromRoot) for (const [p, res] of forbiddenRes) if (res.some(re => re.test(f))) add("FAIL", `touched forbidden path ${f} (Don't touch: ${p})`);
 const nonPaths = forbidden.filter(p => !/[\/.*]/.test(p));
 if (nonPaths.length) add("note", `Don't touch has non-path entries (${nonPaths.join(", ")}): checked by name only, review by eye`);
 
@@ -83,9 +87,20 @@ if (depChanged.length) {
   else add("WARN", `dependency files changed (${depChanged.join(", ")}). Allowed: ${allowed}. Confirm nothing else was added.`);
 }
 
+const outside = changed.filter(f => f.startsWith("/"));
+if (outside.length) add("WARN", `${outside.length} changed file(s) outside this project folder: ${outside.slice(0, 5).join(", ")}`);
+
 // 3. Builder must not edit STATE.md, the plan or another task: a pass written there would look like the lead's after the merge
-if (changed.some(f => f === ".cstack/STATE.md")) add("FAIL", "the builder edited .cstack/STATE.md (lead only)");
-for (const f of changed) if (/^\.cstack\/(?:plan\.md|decisions\.md|tasks\/.*)$/i.test(f) && f !== `.cstack/tasks/${file}`) add("FAIL", `the builder edited ${f} (lead only)`);
+for (const f of changed) if (/^\.cstack\/(?:state\.md|plan\.md|decisions\.md|tasks\/.*)$/i.test(f) && f !== `.cstack/tasks/${file}`) add("FAIL", `the builder edited ${f} (lead only)`);
+
+// In its own task file it may only add reports: the brief above them has to stay as the lead wrote it
+const show = ref => { const r = spawnSync("git", ["show", `${ref}:./.cstack/tasks/${file}`], { cwd: root, encoding: "utf8" }); return r.status === 0 ? r.stdout : null; };
+const briefPart = s => s.split(/^## (?:Report|Review)\b/im)[0].replace(/\r\n/g, "\n").trim();
+const before = show(base), after = show(`refs/heads/${branch}`);
+if (after === null && before !== null) add("FAIL", "the builder deleted its own task file");
+if (after !== null && ![before, brief].some(s => s !== null && briefPart(s) === briefPart(after))) add("FAIL", "the brief was changed on the task branch (lead only, on the work branch)");
+const removed = git("log", "--numstat", "--format=", range, "--", `.cstack/tasks/${file}`).split("\n").reduce((n, l) => n + (Number(l.split("\t")[1]) || 0), 0);
+if (removed) add("WARN", `${removed} line(s) of the task file were changed or removed on the task branch: check no earlier review was altered`);
 
 // 4. Secrets
 let gitleaks = false;
@@ -117,9 +132,9 @@ if (gitleaks) {
 const EXCLUDE = [
   "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb", "poetry.lock", "Pipfile.lock", "go.sum", "Cargo.lock", "composer.lock", "Gemfile.lock",
   ".cstack/proof/**", "**/*.svg", "**/*.snap", "**/__snapshots__/**", "**/*.min.js", "**/*.map", "dist/**", "build/**", "**/*.png", "**/*.jpg", "**/*.webp",
-].map(p => `:(exclude,glob)${p.includes("/") || p.startsWith("*") ? p : "**/" + p}`);
-const patch = git("diff", range, "--", ".", ...EXCLUDE);
-const stat = git("diff", "--shortstat", range, "--", ".", ...EXCLUDE).trim();
+].map(p => `:(top,exclude,glob)${p.startsWith("*") ? p : p.includes("/") ? prefix + p : "**/" + p}`);
+const patch = git("diff", range, "--", ":/", ...EXCLUDE);
+const stat = git("diff", "--shortstat", range, "--", ":/", ...EXCLUDE).trim();
 const proof = join(root, ".cstack", "proof");
 mkdirSync(proof, { recursive: true });
 const out = join(proof, `${file.match(/^\d+/)[0]}-diff.patch`);

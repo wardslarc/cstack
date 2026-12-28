@@ -68,4 +68,4 @@ follow-up:
 - **Single task:** after merging, run the full suite on the work branch.
 - **Fail, small fix:** fix it on the task branch yourself, rerun, record a pass with `reviewer: <lead> (fixed)`.
 - **Fail, larger:** the same task goes back to the builder for another round, with the blocking findings under the review. Dependent tasks stay blocked.
-- **Plan issue reported:** update `plan.md` and the affected task files, note it in `decisions.md`, then send the task back. If the change makes the task meaningless, write a new task with `supersedes: NNN` and mark NNN's last review `result: fail` with `superseded by MMM`.
+- **Plan issue reported:** on the work branch (never on the task branch: `check-task.mjs` fails a brief changed there), update `plan.md` and the affected task files, note it in `decisions.md`, then send the task back. If the change makes the task meaningless, write a new task with `supersedes: NNN` and mark NNN's last review `result: fail` with `superseded by MMM`.

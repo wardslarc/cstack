@@ -96,6 +96,43 @@ describe("check-task", { concurrency: 8 }, () => {
 
   verdict("a pass written into another task", 1, /edited \.cstack\/tasks\/004-next\.md/, {}, { files: { ".cstack/tasks/004-next.md": brief({ num: "004" }) + review() } });
   for (const f of ["plan.md", "decisions.md"]) verdict(`${f} edit`, 1, /\(lead only\)/, {}, { files: { [`.cstack/${f}`]: "x\n" } });
+  verdict("STATE.md in another case", 1, /edited \.cstack\/state\.md/, {}, { files: { ".cstack/state.md": "x\n" } });
+  verdict("the builder cannot rewrite its own brief", 1, /the brief was changed on the task branch/, {}, { text: brief().replace("exits 0", "runs") });
+  test("the lead may update the brief on the work branch", async t => {
+    const { p } = setup(t);
+    p.write(".cstack/tasks/003-demo.md", brief().replace("Write it.", "Write it well."));
+    p.commit();
+    const r = await p.run("check-task.mjs", ["003"]);
+    assert.equal(r.code, 0, r.out);
+  });
+  test("altering an earlier review is pointed out", async t => {
+    const p = project(t);
+    const file = ".cstack/tasks/003-demo.md", first = brief() + report({ base: p.base });
+    const w = p.worktree();
+    p.write(file, first + review({ result: "fail" }), w);
+    p.commit(w);
+    p.write(file, first + report({ base: p.base, round: 2 }), w);
+    p.commit(w);
+    assert.match((await p.run("check-task.mjs", ["003"])).out, /check no earlier review was altered/);
+  });
+  for (const dont of ["app/lib/", "lib/", "../shared/", "shared/"]) test(`subfolder project: Don't touch ${dont}`, async t => {
+    const p = project(t);
+    const text = brief({ dont });
+    p.write("app/.cstack/tasks/003-demo.md", text);
+    p.write("app/.cstack/STATE.md", "# Sub\n\nwork branch: work\n");
+    p.commit();
+    const w = p.worktree();
+    p.write(dont.includes("shared") ? "shared/a.js" : "app/lib/a.js", "1\n", w);
+    p.write("app/.cstack/tasks/003-demo.md", text + report({ base: p.git(["rev-parse", "HEAD"]) }), w);
+    p.commit(w);
+    const r = await p.run("check-task.mjs", ["003"], join(p.dir, "app"));
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /touched forbidden path/);
+    if (dont.includes("shared")) {
+      assert.match(r.out, /outside this project folder/);
+      assert.match(readFileSync(join(p.dir, "app/.cstack/proof/003-diff.patch"), "utf8"), /shared\/a\.js/);
+    }
+  });
   test("moving a forbidden file away is caught", async t => {
     const p = project(t, { tasks: { "003-demo.md": brief({ dont: "lib/" }) } });
     p.write("lib/a.js", "const a = 1;\nconst b = 2;\n");
