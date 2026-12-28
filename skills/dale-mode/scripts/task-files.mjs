@@ -30,8 +30,23 @@ export function isOwnFile(dir, path) {
 
 export const taskBranch = file => `task/${file.replace(/\.md$/, "")}`;
 export const currentBranch = root => (git(root, "branch", "--show-current") || "").trim();
+// On a task branch, or a detached commit, every file here may be a builder's copy.
+export const onBuilderCopy = root => git(root, "rev-parse", "--git-dir") !== null && /^(?:task\/.*)?$/.test(currentBranch(root));
 
-const rounds = text => (text.match(/^## (?:Report|Review)\b/gm) || []).length;
+// The last "## Report" or "## Review" section. Both scripts must use this one parser, so they can never disagree about a file.
+export function lastSection(text, name) {
+  const re = new RegExp(`^## ${name}(?: \\(round (\\d+)\\))?\\s*$`, "gim");
+  let m, last = null;
+  while ((m = re.exec(text))) last = { index: m.index, round: Number(m[1] || 1) };
+  if (!last) return null;
+  const rest = text.slice(last.index + 1);
+  const end = rest.search(/^## /m);
+  const body = end === -1 ? rest : rest.slice(0, end);
+  const field = k => (body.match(new RegExp(`^${k}:\\s*(.*)$`, "im")) || [])[1]?.trim() ?? "";
+  return { ...last, field };
+}
+
+const rounds = text => (text.match(/^## (?:Report|Review)\b/gim) || []).length;
 
 // Returns { brief, text }. brief is this checkout's copy: trust it for rules and for a passed review. The rest is the builder's word.
 // text is the copy with the most report and review rounds;

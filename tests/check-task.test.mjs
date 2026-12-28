@@ -58,6 +58,12 @@ describe("check-task", { concurrency: 8 }, () => {
     appendFileSync(join(w, ".cstack/tasks/003-demo.md"), review());
     assert.match((await p.run("check-task.mjs", ["003"])).out, /already carries a passed review/);
   });
+  for (const [name, text] of [["lowercase heading", review().replace("## Review", "## review")], ["a decoy before it", review({ result: "fail" }) + review()]])
+    test(`a passed review is pointed out: ${name}`, async t => {
+      const { p, w } = setup(t);
+      appendFileSync(join(w, ".cstack/tasks/003-demo.md"), text);
+      assert.match((await p.run("check-task.mjs", ["003"])).out, /already carries a passed review/);
+    });
   test("linked proof and a builder's review log are not copied", async t => {
     const { p, w } = setup(t, { ignore: ".cstack/proof/\n" });
     p.write("secret.txt", "private\n");

@@ -8,7 +8,7 @@
 import { readdirSync, existsSync, writeFileSync, mkdirSync, copyFileSync, statSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
-import { currentBranch, isOwnFile, readTask, taskBranch, worktrees } from "./task-files.mjs";
+import { currentBranch, isOwnFile, lastSection, readTask, taskBranch, worktrees } from "./task-files.mjs";
 
 const [num, rootArg] = process.argv.slice(2);
 if (!num) { console.error("usage: node check-task.mjs <NNN> [project root]"); process.exit(2); }
@@ -27,10 +27,9 @@ const git = (...args) => {
 };
 
 // Latest report fields
-const reports = [...text.matchAll(/^## Report(?: \(round \d+\))?\s*$/gm)];
-if (!reports.length) { console.log(`FAIL ${file}: no ## Report yet`); process.exit(1); }
-const lastReport = text.slice(reports.at(-1).index).split(/^## (?!Report)/m)[0];
-const field = k => (lastReport.match(new RegExp(`^${k}:\\s*(\\S+)`, "im")) || [])[1];
+const report = lastSection(text, "Report");
+if (!report) { console.log(`FAIL ${file}: no ## Report yet`); process.exit(1); }
+const field = k => report.field(k).split(/\s/)[0];
 const stop = msg => { console.log(`FAIL ${file}: ${msg}`); process.exit(1); };
 const reported = { branch: field("branch"), base: field("base") };
 if (!reported.branch || !reported.base) stop("report needs branch: and base:");
@@ -52,8 +51,9 @@ const range = `${base}..refs/heads/${branch}`;
 
 const results = [];
 const add = (level, msg) => results.push({ level, msg });
-if (here === branch) add("WARN", `run from ${branch}, so the brief is the builder's own copy: switch to ${work} and rerun`);
-if (/^result:\s*pass/im.test(text.slice(reports.at(-1).index).split(/^## Review\b/m)[1] || "")) add("WARN", "the task branch already carries a passed review: ignore it unless the lead wrote it");
+if (here !== work) add("WARN", `not on ${work}, so the brief may be the builder's own copy: switch to ${work} and rerun`);
+const verdict = lastSection(text, "Review");
+if (verdict && verdict.index > report.index && /^pass/i.test(verdict.field("result"))) add("WARN", "the task branch already carries a passed review: ignore it unless the lead wrote it");
 
 let changed;
 try { changed = git("diff", "--name-only", range).split("\n").filter(Boolean); }
