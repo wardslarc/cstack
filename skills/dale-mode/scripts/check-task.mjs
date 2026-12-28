@@ -2,11 +2,13 @@
 // cstack check-task: zero-token gate before a review.
 // Checks a built task's branch against its brief: forbidden files, dependency changes, STATE.md edits, secrets.
 // Writes a filtered diff (no lockfiles, proof files or generated assets) to .cstack/proof/NNN-diff.patch.
-// Usage: node check-task.mjs <NNN> [project root]   Exit 1 on any FAIL. Read-only except the patch file.
+// If the task was built in another worktree and proof/ is gitignored, copies its NNN-* proof files here, so they outlive the worktree.
+// Usage: node check-task.mjs <NNN> [project root]   Exit 1 on any FAIL. Writes only to .cstack/proof/.
 
-import { readFileSync, readdirSync, existsSync, writeFileSync, mkdirSync } from "node:fs";
+import { readdirSync, existsSync, writeFileSync, mkdirSync, copyFileSync, statSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
+import { readTask, worktrees } from "./task-files.mjs";
 
 const [num, rootArg] = process.argv.slice(2);
 if (!num) { console.error("usage: node check-task.mjs <NNN> [project root]"); process.exit(2); }
@@ -14,7 +16,9 @@ const root = rootArg || process.cwd();
 const tasksDir = join(root, ".cstack", "tasks");
 const file = existsSync(tasksDir) && readdirSync(tasksDir).find(f => f.startsWith(num.padStart(3, "0") + "-") || f.startsWith(num + "-"));
 if (!file) { console.error(`No task file for ${num} in .cstack/tasks/`); process.exit(2); }
-const text = readFileSync(join(tasksDir, file), "utf8");
+const trees = worktrees(root);
+// The rules come from this checkout's brief, the report from wherever the builder left it.
+const { brief, text } = readTask(root, file, trees);
 
 const git = (...args) => {
   const r = spawnSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -40,7 +44,7 @@ try { changed = git("diff", "--name-only", range).split("\n").filter(Boolean); }
 catch (e) { console.log(`FAIL ${file}: ${e.message}`); process.exit(1); }
 
 // 1. Don't touch
-const dontLine = (text.match(/^-\s*Don'?t touch:\s*(.+)$/im) || [])[1] || "";
+const dontLine = (brief.match(/^-\s*Don'?t touch:\s*(.+)$/im) || [])[1] || "";
 const forbidden = dontLine.split(/[,;]/).map(s => s.trim().replace(/^`|`$/g, "")).filter(s => s && !/^(none|n\/a|-)$/i.test(s));
 const toRe = p => {
   if (!/[*?]/.test(p)) return new RegExp(`^${p.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\/$/, "")}(?:/.*)?$`);
@@ -56,7 +60,7 @@ if (nonPaths.length) add("note", `Don't touch has non-path entries (${nonPaths.j
 const DEP_FILES = /(^|\/)(package\.json|package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|requirements[^/]*\.txt|poetry\.lock|pyproject\.toml|Pipfile(\.lock)?|go\.(mod|sum)|Cargo\.(toml|lock)|composer\.(json|lock)|Gemfile(\.lock)?)$/;
 const depChanged = changed.filter(f => DEP_FILES.test(f));
 if (depChanged.length) {
-  const allowed = ((text.match(/No new dependencies unless listed here:\s*(.+)$/im) || [])[1] || "none").trim();
+  const allowed = ((brief.match(/No new dependencies unless listed here:\s*(.+)$/im) || [])[1] || "none").trim();
   if (/^(none|-|n\/a)$/i.test(allowed)) add("FAIL", `dependency files changed but the brief allows none: ${depChanged.join(", ")}`);
   else add("WARN", `dependency files changed (${depChanged.join(", ")}). Allowed: ${allowed}. Confirm nothing else was added.`);
 }
@@ -71,7 +75,7 @@ if (gitleaks) {
   let r = spawnSync("gitleaks", ["git", "--log-opts", range, "--redact", "--no-banner", "--exit-code", "1", "."], { cwd: root, encoding: "utf8", shell: process.platform === "win32" });
   if (r.status !== 0 && r.status !== 1) r = spawnSync("gitleaks", ["detect", "--log-opts", range, "--redact", "--no-banner", "--exit-code", "1", "--source", "."], { cwd: root, encoding: "utf8", shell: process.platform === "win32" });
   if (r.status === 1) add("FAIL", "gitleaks found a secret in the branch diff (run it yourself for details)");
-  else if (r.status !== 0) add("WARN", "gitleaks failed to run; secrets not checked");
+  else if (r.status !== 0) add("WARN", "NOT SCANNED for secrets: gitleaks failed to run");
   else add("ok", "gitleaks: no secrets in the branch diff");
 } else {
   const added = git("diff", "--unified=0", range).split("\n").filter(l => l.startsWith("+") && !l.startsWith("+++"));
@@ -87,7 +91,7 @@ if (gitleaks) {
   const hits = new Set();
   for (const l of added) for (const [re, name] of PATTERNS) if (re.test(l)) hits.add(name);
   if (hits.size) add("FAIL", `possible secret in added lines: ${[...hits].join(", ")}`);
-  add("note", "regex fallback only: install gitleaks for real secret scanning");
+  add("WARN", "NOT SCANNED for secrets: gitleaks is missing, only a basic pattern check ran");
 }
 
 // 5. Filtered diff for the reviewer
@@ -102,9 +106,26 @@ mkdirSync(proof, { recursive: true });
 const out = join(proof, `${file.match(/^\d+/)[0]}-diff.patch`);
 writeFileSync(out, patch);
 
+// 6. Keep gitignored proof from another worktree. Tracked proof arrives with the merge, so copying it would block that merge.
+const tree = trees.get(branch);
+const from = tree && join(tree, ".cstack", "proof");
+if (from && existsSync(from) && realpathSync(from) !== realpathSync(proof)) {
+  const id = file.match(/^\d+/)[0];
+  let copied = 0;
+  for (const f of readdirSync(from).filter(f => f.startsWith(`${id}-`) && f !== `${id}-diff.patch`)) {
+    const src = join(from, f), dest = join(proof, f);
+    if (!statSync(src).isFile() || spawnSync("git", ["check-ignore", "-q", dest], { cwd: root }).status !== 0) continue;
+    if (existsSync(dest) && statSync(dest).mtimeMs >= statSync(src).mtimeMs) continue;
+    copyFileSync(src, dest);
+    copied++;
+  }
+  if (copied) add("note", `copied ${copied} proof file(s) from ${tree}`);
+}
+
 // Report
 const fails = results.filter(r => r.level === "FAIL").length;
-console.log(`${fails ? "FAIL" : "ok  "} ${file}  (${range}, ${changed.length} files changed)`);
+const warns = results.some(r => r.level === "WARN");
+console.log(`${fails ? "FAIL" : warns ? "WARN" : "ok  "} ${file}  (${range}, ${changed.length} files changed)`);
 for (const r of results) console.log(`  ${r.level.padEnd(4)} ${r.msg}`);
 console.log(`  diff  ${stat || "no reviewable changes"} → ${out.replace(root + "/", "")}`);
 process.exit(fails ? 1 : 0);

@@ -1,0 +1,66 @@
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { brief, built, project } from "./helpers.mjs";
+
+const setup = (t, { briefOpts, ...opts } = {}, build = {}) => {
+  const text = brief(briefOpts);
+  const p = project(t, { tasks: { "003-demo.md": text }, ...opts });
+  return { p, w: built(p, { text, ...build }) };
+};
+const verdict = (name, code, pattern, opts, build) => test(name, async t => {
+  const { p } = setup(t, opts, build);
+  const r = await p.run("check-task.mjs", ["003"]);
+  assert.equal(r.code, code, r.out);
+  assert.match(r.out, pattern);
+});
+
+describe("check-task", { concurrency: 8 }, () => {
+  verdict("clean task passes from the main checkout", 0, /^ok   003-demo/);
+  test("clean task passes from the task's worktree", async t => {
+    const { p, w } = setup(t);
+    assert.equal((await p.run("check-task.mjs", ["003"], w)).code, 0);
+  });
+  test("no report yet fails", async t => {
+    const r = await project(t).run("check-task.mjs", ["003"]);
+    assert.equal(r.code, 1);
+    assert.match(r.out, /no ## Report yet/);
+  });
+  test("unknown task exits 2", async t => assert.equal((await project(t).run("check-task.mjs", ["099"])).code, 2));
+
+  verdict("forbidden folder", 1, /touched forbidden path src\/a\.js/, { briefOpts: { dont: "`src/`" } });
+  verdict("forbidden glob", 1, /touched forbidden path src\/a\.js/, { briefOpts: { dont: "src/**" } });
+  verdict("the builder cannot loosen its own brief", 1, /touched forbidden path/, { briefOpts: { dont: "src/" } }, { text: brief() });
+  verdict("dependency change the brief does not allow", 1, /the brief allows none/, {}, { files: { "package.json": "{}\n" } });
+  verdict("allowed dependency change is a warning", 0, /^WARN 003[^]*Allowed: zod/, { briefOpts: { allowed: "zod" } }, { files: { "package.json": "{}\n" } });
+  verdict("STATE.md edit", 1, /edited \.cstack\/STATE\.md/, {}, { files: { ".cstack/STATE.md": "x\n" } });
+
+  verdict("gitleaks finding", 1, /gitleaks found a secret/, { gitleaks: 1 });
+  verdict("gitleaks crash is not a pass", 0, /^WARN 003[^]*NOT SCANNED for secrets: gitleaks failed/, { gitleaks: 2 });
+  verdict("missing gitleaks is not a pass", 0, /^WARN 003[^]*NOT SCANNED for secrets: gitleaks is missing/, { gitleaks: null });
+  verdict("the pattern check still catches a key without gitleaks", 1, /possible secret in added lines: AWS access key/, { gitleaks: null }, { files: { "src/a.js": `const k = "${"AKIA" + "ABCDEFGHIJKLMNOP"}";\n` } });
+
+  test("the diff leaves out lockfiles", async t => {
+    const { p } = setup(t, { briefOpts: { allowed: "zod" } }, { files: { "src/a.js": "console.log(1)\n", "package-lock.json": "{}\n" } });
+    await p.run("check-task.mjs", ["003"]);
+    const patch = readFileSync(join(p.dir, ".cstack/proof/003-diff.patch"), "utf8");
+    assert.match(patch, /src\/a\.js/);
+    assert.doesNotMatch(patch, /package-lock/);
+  });
+  test("gitignored proof is copied out, so it outlives the worktree", async t => {
+    const { p, w } = setup(t, { ignore: ".cstack/proof/\n" });
+    p.write(".cstack/proof/003-check.log", "exit 0\n", w);
+    p.write(".cstack/proof/004-check.log", "other task\n", w);
+    assert.match((await p.run("check-task.mjs", ["003"])).out, /copied 1 proof file/);
+    p.git(["worktree", "remove", w]);
+    assert.equal(readFileSync(join(p.dir, ".cstack/proof/003-check.log"), "utf8"), "exit 0\n");
+    assert.ok(!existsSync(join(p.dir, ".cstack/proof/004-check.log")));
+  });
+  test("tracked proof is left for the merge, which still works", async t => {
+    const { p } = setup(t, {}, { files: { ".cstack/proof/003-check.log": "exit 0\n" } });
+    await p.run("check-task.mjs", ["003"]);
+    p.git(["merge", "-q", "--no-ff", "--no-edit", "task/003-demo"]);
+    assert.ok(existsSync(join(p.dir, ".cstack/proof/003-check.log")));
+  });
+});

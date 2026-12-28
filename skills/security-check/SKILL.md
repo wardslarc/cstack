@@ -13,12 +13,14 @@ Scanners catch the known. The checklist catches the obvious that scanners miss. 
 
 Run `node <dale-mode folder>/scripts/doctor.mjs` to see which scanners exist, then run each one available. Never install a scanner without asking Carls first. Note any that are missing in the report, with its install command.
 
+Secrets, dependencies and static analysis must each be covered by at least one scanner that ran to the end on this commit. A scanner that is missing or crashed means **not scanned**, never "no findings". Dependencies are n/a only if the project has none.
+
 | What | Tool | Command |
 |---|---|---|
 | Secrets in code and git history | gitleaks | `gitleaks detect --source . --redact` |
 | Vulnerable dependencies (Node) | npm / pnpm | `npm audit --omit=dev` or `pnpm audit --prod` |
 | Vulnerable dependencies (any) | osv-scanner | `osv-scanner scan source -r .` |
-| Static analysis | semgrep | `semgrep scan --config auto --error` |
+| Static analysis | semgrep | `semgrep scan --config p/default --metrics=off --error` |
 
 If Carls has set up another scanner for the project (named in `.cstack/plan.md` or `decisions.md`), run that too.
 
@@ -44,7 +46,7 @@ Write `.cstack/security-report.md`:
 ```markdown
 # Security check — <date> — <commit sha>
 
-scanners run: <list>   missing: <list>
+scanners run: <list>   not scanned: <none, or secrets / dependencies / static analysis, and why>
 
 | Severity | Finding | Where | Fix |
 |---|---|---|---|
@@ -53,7 +55,7 @@ scanners run: <list>   missing: <list>
 checklist: <n pass> / <n fail> / <n n/a>
 <failed lines with detail>
 
-verdict: clear | blocked
+verdict: clear | blocked | accepted risk (D-0NN)
 ```
 
-`.cstack/security-report.md` is always gitignored: it can list unfixed holes. `critical` and `high` block the release. Report the verdict honestly: a clean scan with a skipped checklist is not "clear".
+`.cstack/security-report.md` is always gitignored: it can list unfixed holes. `critical` and `high` block the release. Report the verdict honestly: a clean scan with a skipped checklist is not "clear", and neither is a clean checklist with anything not scanned. Not scanned means `blocked`, unless Carls accepts that risk in writing in `decisions.md`: then the verdict is `accepted risk` with that entry's number.

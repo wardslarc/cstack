@@ -5,6 +5,7 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
+import { readTask, worktrees } from "./task-files.mjs";
 
 const root = process.argv[2] || process.cwd();
 const dir = join(root, ".cstack");
@@ -30,8 +31,9 @@ if (existsSync(statePath)) {
 
 // Tasks
 const tasksDir = join(dir, "tasks");
+const trees = worktrees(root);
 const tasks = existsSync(tasksDir)
-  ? readdirSync(tasksDir).filter(f => /^\d+.*\.md$/.test(f)).sort().map(f => parseTask(f, readFileSync(join(tasksDir, f), "utf8")))
+  ? readdirSync(tasksDir).filter(f => /^\d+.*\.md$/.test(f)).sort().map(f => parseTask(f, readTask(root, f, trees).text))
   : [];
 
 function lastSection(text, name) {
