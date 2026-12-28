@@ -2,7 +2,9 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -52,15 +54,30 @@ passes("janky, broad and slow transitions warn", page(`<button id="a">A</button>
   assert.match(r.out, /WARN controls that take over 300ms.*#b/);
 });
 const sale = page(`<label>Item <input id="item"></label><button onclick="setTimeout(()=>o.textContent='Saved '+item.value,200)">Save sale</button><p id="o"></p>`);
-passes("walks a task and reads values from the environment", sale, { steps: [{ fill: ["#item", "$ITEM"] }, { click: "Save sale" }, { expect: "Saved Pandesal" }], env: { ITEM: "Pandesal" } },
+passes("walks a task and reads values from the environment", sale, { steps: [{ fill: ["#item", "$TEST_ITEM"] }, { click: "Save sale" }, { expect: "Saved Pandesal" }], env: { TEST_ITEM: "Pandesal" } },
   r => assert.ok(existsSync(join(r.dir, "p-390-after.png"))));
 fails("a task that does not finish", sale, /FAIL step 1 \(expect Saved\)/, { steps: [{ expect: "Saved" }] });
 fails("a button hidden under something", page(`<button>Pay</button><div style="position:fixed;inset:0">x</div>`), /FAIL step 1 \(click Pay\): something covers it/, { steps: [{ click: "Pay" }] });
 passes("content revealed on scroll is really shown before the screenshot", page(`<div style="height:2000px"></div><p id="r" style="opacity:0;transition:opacity .2s">Hi</p>
 <script>new IntersectionObserver(([e])=>{if(e.isIntersecting){r.style.opacity=1;document.title="shown";fetch("data:,x")}}).observe(r);setTimeout(()=>{if(document.title!=="shown")console.error("never revealed")},1100)</script>`));
+const login = [{ fill: ["#pw", "$TEST_PW"] }, { click: "Go" }, { expect: "never" }], env = { TEST_PW: "hunter2-secret" };
+test("typed secrets and URL tokens stay out of the output", async t => {
+  const r = await check(t, page(`<label>PW <input id="pw"></label><button onclick="console.error('bad '+pw.value+' https://u:p@x.test/a?token=abc123#frag')">Go</button>`), { args: phone, steps: login, env });
+  assert.match(r.out, /console error: bad \[redacted\] https:\/\/x\.test\/a/);
+  assert.doesNotMatch(r.out, /hunter2|abc123|u:p@|frag/);
+});
+fails("secrets are not typed into an embedded page from elsewhere", page(`<iframe id="pw" title="x" srcdoc="<input autofocus>"></iframe>`), /TEST_PW was not typed: this field belongs to another site/, { steps: login, env });
+test("secrets are not typed after a redirect to another site", async t => {
+  const other = createServer((q, s) => s.end(page(`<label>PW <input id="pw"></label>`))).listen(0, "127.0.0.1");
+  await once(other, "listening");
+  t.after(() => other.close());
+  const r = await check(t, page(`<button onclick="location='http://127.0.0.1:${other.address().port}/'">Next</button>`), { args: phone, steps: [{ click: "Next" }, ...login], env });
+  assert.match(r.out, /step 2 .*TEST_PW was not typed: this field belongs to another site/);
+});
 test("bad arguments and missing files exit 2", async t => {
   assert.equal((await check(t, page("x"), { args: ["--nope", "1"] })).code, 2);
   assert.equal((await check(t, page("x"), { args: ["--widths", "abc"] })).code, 2);
+  assert.equal((await check(t, page("x"), { steps: [{ fill: ["#a", "$HOME"] }] })).code, 2);
   assert.equal((await check(t, page("x"), { steps: [{ press: "Banana" }] })).code, 2);
   assert.equal((await check(t, page("x"), { env: { CSTACK_BROWSER: "/nope" } })).code, 2);
 });

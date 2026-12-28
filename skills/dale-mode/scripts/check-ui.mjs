@@ -2,7 +2,8 @@
 // cstack check-ui: opens a page in a local Chrome/Chromium at phone and desktop width, takes screenshots and checks what a machine can check.
 // Usage: node check-ui.mjs <url | file.html> [--steps steps.json] [--out .cstack/proof] [--name slug] [--widths 390,1280]
 // Steps (walk a task, or log in): [{"click":"Save"}, {"fill":["#email","$TEST_EMAIL"]}, {"press":"Enter"}, {"expect":"Sale saved"}]
-//   click takes visible text or a CSS selector. "$NAME" in fill is read from the environment, so no password goes in the file.
+//   click takes visible text or a CSS selector. "$TEST_..." in fill is read from the environment, so no password goes in the file.
+//   Those values are only typed into the site being checked, and never printed. Use test accounts: the -after screenshot shows what the page shows.
 // Exit 0 no FAIL, 1 any FAIL, 2 could not run. No packages needed (Node 22+). Runs axe-core too if the project has it.
 // It does not judge looks: open the screenshots for that.
 
@@ -77,6 +78,15 @@ async function connect(url) {
   return { send, on: l => listeners.push(l), close: () => ws.close() };
 }
 
+// Keeps tokens in URLs and typed test values out of the output.
+export function redact(text, secrets = []) {
+  for (const s of secrets) if (s) text = text.replaceAll(s, "[redacted]");
+  return text.replace(/\b(?:https?|wss?|file):\/\/[^\s"'<>)]+/gi, u => {
+    try { const x = new URL(u); return `${x.protocol}//${x.host}${x.pathname}`; } catch { return "[url]"; }
+  });
+}
+
+const ENV = /^\$TEST_[A-Z0-9_]+$/;
 const KEYS = { Tab: 9, Enter: 13, Escape: 27, " ": 32, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39 };
 
 // Runs inside the page. Returns { fail: [], warn: [] }.
@@ -178,6 +188,8 @@ async function main() {
   if (opt.steps) {
     try { steps = JSON.parse(readFileSync(opt.steps, "utf8")); } catch (e) { quit(`Cannot read ${opt.steps}: ${e.message}`); }
     if (!Array.isArray(steps) || steps.some(s => !["click", "fill", "press", "expect"].includes(Object.keys(s)[0]))) quit("Each step is one of click, fill, press or expect.");
+    if (steps.some(s => "fill" in s && !(Array.isArray(s.fill) && s.fill.length === 2 && s.fill.every(v => typeof v === "string")))) quit('fill takes ["selector", "text"].');
+    if (steps.some(s => s.fill && /^\$[A-Z_][A-Z0-9_]*$/.test(s.fill[1]) && !ENV.test(s.fill[1]))) quit("fill only reads environment names that start with TEST_, like $TEST_PASSWORD.");
     if (steps.some(s => "press" in s && !(s.press in KEYS))) quit(`press takes one of: ${Object.keys(KEYS).map(k => k === " " ? "space (\" \")" : k).join(", ")}`);
   }
   const name = (opt.name || (isUrl ? new URL(target).pathname : basename(rest[0]).replace(/\.\w+$/, ""))).replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "") || "page";
@@ -186,9 +198,12 @@ async function main() {
 
   const bin = findBrowser();
   if (!bin) quit("No Chrome or Chromium found. Install one with `npx playwright install chromium-headless-shell`, or set CSTACK_BROWSER.");
-  // Some Linux setups cannot start the sandbox. Go without it only for our own local pages.
-  const browser = await launch(bin, true) || (local && await launch(bin, false));
-  if (!browser) quit(`The browser did not start: ${bin}${local ? "" : " (its sandbox may be blocked here; try a local URL)"}`);
+  // Some Linux setups cannot start the sandbox. Going without it is opt-in, and only for local pages.
+  const noSandbox = process.env.CSTACK_NO_SANDBOX === "1";
+  if (noSandbox && !local) quit("CSTACK_NO_SANDBOX=1 is only allowed for local files and localhost.");
+  if (noSandbox) console.log("WARNING: browser sandbox is off (CSTACK_NO_SANDBOX=1). Only open pages you trust.");
+  const browser = await launch(bin, !noSandbox);
+  if (!browser) quit(`The browser did not start: ${bin}\nIf its sandbox is blocked on this machine and the page is your own local one, set CSTACK_NO_SANDBOX=1.`);
 
   let axe = null;
   try { axe = readFileSync(createRequire(join(process.cwd(), "x.js")).resolve("axe-core/axe.min.js"), "utf8"); } catch {}
@@ -212,6 +227,9 @@ async function main() {
 
 async function checkWidth(cdp, { target, width, steps, axe, shot }) {
   const phone = width < 600, fail = [], warn = [], shots = [];
+  const secrets = steps.filter(s => s.fill && ENV.test(s.fill[1])).map(s => process.env[s.fill[1].slice(1)]);
+  const clean = t => redact(String(t), secrets);
+  const sameSite = href => { const a = new URL(href), b = new URL(target); return b.protocol === "file:" ? a.protocol === "file:" && a.pathname === b.pathname : a.origin === b.origin; };
   const { browserContextId } = await cdp.send("Target.createBrowserContext");
   const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank", browserContextId });
   const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
@@ -305,8 +323,10 @@ async function checkWidth(cdp, { target, width, steps, axe, shot }) {
           else {
             for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
             if (kind === "fill") {
-              const v = String(value[1]), text = v.startsWith("$") && /^\$[A-Z_][A-Z0-9_]*$/.test(v) ? process.env[v.slice(1)] : v;
+              const v = value[1], secret = ENV.test(v), text = secret ? process.env[v.slice(1)] : v;
+              const now = secret && await run("({ href: location.href, frame: document.activeElement?.tagName === 'IFRAME' })");
               if (text === undefined) problem = `${v} is not set in the environment`;
+              else if (secret && (now.frame || !sameSite(now.href))) problem = `${v} was not typed: this field belongs to another site`;
               else { await run("document.activeElement.select?.()"); await send("Input.insertText", { text }); }
             }
           }
@@ -316,10 +336,10 @@ async function checkWidth(cdp, { target, width, steps, axe, shot }) {
       }
       await snap("-after");
     }
-    for (const e of [...errors].slice(0, 5)) fail.push(`console error: ${e.slice(0, 200)}`);
+    for (const e of [...errors].slice(0, 5)) fail.push(`console error: ${clean(e).slice(0, 200)}`);
   } catch (e) { fail.push(e.message.split("\n")[0]); }
   await cdp.send("Target.disposeBrowserContext", { browserContextId }).catch(() => {});
-  return { fail, warn, shots };
+  return { fail: fail.map(clean), warn: warn.map(clean), shots };
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
