@@ -39,7 +39,7 @@ The cstack guard runs on every `run_command` (contract: stdin `toolCall.args.Com
 
 ## Browser proof
 
-Screenshots need the Playwright MCP enabled (`agy mcp list`; `doctor.mjs` checks it). When enabled, take 390px and 1280px screenshots and save them to `.cstack/proof/`. When it isn't, say so in the report. Don't claim visual checks you didn't run.
+Run `scripts/check-ui.mjs` for 390px and 1280px screenshots and UI checks (needs a local Chrome or Chromium; `doctor.mjs` checks it), then open the images. The Playwright MCP is only for browsing by hand. If neither works, say so in the report. Don't claim visual checks you didn't run.
 
 ## One-shot dispatch
 

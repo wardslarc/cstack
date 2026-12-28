@@ -21,13 +21,15 @@ Run `node ../dale-mode/scripts/check-task.mjs NNN` from the project root. It cos
 | **light** | `[gemini]` task that touches none of: auth, ownership, payments, personal data, migrations | Read the filtered diff, rerun the success check, check the brief's Do/Don't. |
 | **full** | `[claude]` task, or anything touching the list above | Everything in light, plus the full checklist below, plus **cross-model review** (required). |
 
-## 3. Read the diff (full tier: all of it; light tier: first two lines)
+## 3. Read the diff (full tier: all of it; light tier: first two lines, plus UI changes)
 
 - Wrong behavior: logic errors, off-by-one, wrong condition, missing `await`, empty or null cases a user can reach.
 - Fit with the brief: every Do done, no Don't broken, no files changed outside the brief without a reason.
 - Data: lost writes, races between requests, migrations that drop or corrupt data, money math with floats.
 - Security: input not validated at the boundary, SQL or HTML built from strings, auth or ownership not checked on the server, wide CORS.
 - Errors: failures swallowed silently, or raw stack traces shown to users.
+
+**UI changes (both tiers):** start the app and run `node ../dale-mode/scripts/check-ui.mjs <page url> --name NNN-<screen>`. Add `--steps` to walk each top task the change touches. A FAIL is blocking unless you can show it is wrong. Then open the screenshots next to the approved mock: missing states, wrong hierarchy, or colors, sizes and timings that bypass the theme are findings. Personal taste is not.
 
 **Rerun the proof** yourself on the task branch, saving the log to `.cstack/proof/NNN-review.log` and reading only the exit code, first error and failing tests. Don't trust the report's output.
 

@@ -9,9 +9,9 @@ This file's folder is the **dale-mode folder**. Everything below is relative to 
 
 - Playbooks: `playbooks/<name>.md`
 - Principles: `references/principles.md`. Read once per session before the first playbook step.
-- Templates: `references/templates.md` (STATE.md, task file, report, review).
+- Templates: `references/templates.md` (STATE.md, task file, design.md, report, review).
 - Fallback lead: `references/fallback-lead.md` (read only when Claude Code is unavailable and Antigravity leads, or when handing the lead back).
-- Scripts: `scripts/status.mjs` (resume brief + metrics), `scripts/lint-task.mjs` (brief check), `scripts/check-task.mjs` (pre-review gate), `scripts/doctor.mjs` (setup check). Run them with `node <dale-mode folder>/scripts/<name>.mjs`. They cost no tokens: prefer them to reading files.
+- Scripts: `scripts/status.mjs` (resume brief + metrics), `scripts/lint-task.mjs` (brief check), `scripts/check-task.mjs` (pre-review gate), `scripts/check-ui.mjs` (screenshots and UI checks), `scripts/doctor.mjs` (setup check). Run them with `node <dale-mode folder>/scripts/<name>.mjs`. They cost no tokens: prefer them to reading files.
 - Other cstack skills (intake, mock-first, plan, handoff, build-task, review, security-check, compound) sit next to this folder as `../<name>/SKILL.md`.
 
 When you brief a subagent or another agent, pass the **absolute path** of the dale-mode folder. Never pass a path relative to the project.
@@ -74,6 +74,7 @@ Task tags (`[claude]` / `[gemini]`) classify **risk**, not just vendor: `[claude
   STATE.md           phase, current playbook, pointers, short log. Lead edits only.
   intake.md          the filled intake form (new-project only)
   mock/              <slug>.html mocks and approval-<slug>.md
+  design.md          look, motion and the reasons behind them (UI projects)
   decisions.md       one entry per decision
   plan.md            architecture, security boundary, ordered task list
   tasks/NNN-slug.md  one file per task. The source of truth for task status.
@@ -98,7 +99,7 @@ Read `profile:` from STATE.md. Default `personal`.
 | Profile | Approval | `.cstack/` in git |
 |---|---|---|
 | `personal` | Carls, one line in chat is enough | Commit all, except `security-report.md` (gitignored). |
-| `work` | the internal requester | Commit `plan.md`, `decisions.md`, `tasks/`, `learnings/`. Gitignore `intake.md`, `security-report.md`, `proof/`. Never change server config: write the request for the server provider instead. Follow the repo's Git host and conventions. |
+| `work` | the internal requester | Commit `plan.md`, `design.md`, `decisions.md`, `tasks/`, `learnings/`. Gitignore `intake.md`, `security-report.md`, `proof/`. Never change server config: write the request for the server provider instead. Follow the repo's Git host and conventions. |
 | `client` | the client | Gitignore all of `.cstack/`. It stays on Carls's machine (back it up separately). Builders in worktrees read task files by absolute path from the main checkout. No client data in commits, logs or fixtures. Write `decisions.md` and `plan.md` so the client could read them. |
 
 ## Autonomy

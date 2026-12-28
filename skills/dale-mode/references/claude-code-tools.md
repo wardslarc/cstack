@@ -7,4 +7,4 @@
 - Skills in this plugin are prefixed: `/cstack:dale-mode`, `/cstack:review`, and so on.
 - The destructive-command guard runs as a PreToolUse hook. When it asks, read the reason before approving.
 - Handing a task to Gemini: use the **handoff** skill. Direct dispatch with `agy -p` only with Carls's say-so.
-- Browser proof: Claude Code has no browser by default. For screenshots, ask the builder in Antigravity (if its Playwright MCP is enabled; `doctor.mjs` tells you), or mark the step not verified.
+- Browser proof: run `scripts/check-ui.mjs` (needs a local Chrome or Chromium; `doctor.mjs` tells you), then open the screenshots with the Read tool. If it cannot run, mark the step not verified.

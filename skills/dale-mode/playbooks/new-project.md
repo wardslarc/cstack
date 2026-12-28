@@ -6,8 +6,8 @@
 2. **Set up state.** Create `.cstack/` from `references/templates.md`. Set `profile:` and apply the profile's git rule from dale-mode (gitignore lines). Add this to the project's `AGENTS.md` and `CLAUDE.md` (create them if missing; for `client`, keep these lines out of git too):
    `This project uses cstack. Before changing anything, read .cstack/STATE.md and follow it.`
    Run `node <dale-mode folder>/scripts/doctor.mjs` once and tell Carls about anything missing.
-3. **Mock.** Run the **mock-first** skill: direct for 1–3 screens, spec + builder for 4 or more. Output: `.cstack/mock/app.html`.
-4. **Approval gate.** Present the mock. For `client` and `work`, Carls forwards it to the requester. Record the answer in `.cstack/mock/approval-app.md` (who, date, changes asked). Changes asked → back to step 3. Do not continue until the file says `approved`.
+3. **Design and mock.** Run the **mock-first** skill: flow, then look and motion, then the mock. Output: `.cstack/mock/app-spec.md`, `.cstack/design.md` and `.cstack/mock/app.html`. For a personal or internal tool, keep the spec and `design.md` to about 20 lines together.
+4. **Approval gate.** Present the mock. One approval covers flow, look and motion. For `client` and `work`, Carls forwards it to the requester. Record the answer in `.cstack/mock/approval-app.md` (who, date, changes asked). Changes asked → back to step 3. Do not continue until the file says `approved`.
 5. **Plan.** Run the **plan** skill. Output: architecture, `decisions.md`, `plan.md` and task files tagged `[claude]` or `[gemini]`.
 6. **Plan check.** Show Carls the task list and the top three decisions. One round of changes, then lock it. STATE.md phase: `plan locked`.
 7. **Session boundary.** End this session (see dale-mode). Building starts fresh with "dale-mode resume".
