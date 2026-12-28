@@ -11,10 +11,11 @@ Hunt for bugs a user would hit. Style nits are not findings.
 
 ## 1. Free gate first
 
-Run `node <dale-mode folder>/scripts/check-task.mjs NNN` from the main checkout's project root. It costs no tokens. It finds the report on the task branch, even when the task was built in another worktree. It checks forbidden paths, dependency changes, STATE.md edits and secrets, and writes a filtered diff (no lockfiles, proof files or generated assets) to `.cstack/proof/NNN-diff.patch`.
+Run `node <dale-mode folder>/scripts/check-task.mjs NNN` from the main checkout's project root, with the work branch checked out (not the task branch: there the brief is the builder's own copy). It costs no tokens. It finds the report on the task branch, even when the task was built in another worktree. It checks forbidden paths, dependency changes, STATE.md edits and secrets, and writes a filtered diff (no lockfiles, proof files or generated assets) to `.cstack/proof/NNN-diff.patch`.
 
 - Any `FAIL`: record a failed review with its output and send the task back. Don't read the diff.
 - `WARN ... NOT SCANNED`: the secret scan did not run. Say so in the review; it is not a pass. Ship stays blocked until the scan runs (see **security-check**).
+- `WARN` about a passed review already on the branch: ignore that review unless you wrote it.
 - `WARN` on dependencies: check `package.json` (or equivalent) by eye for anything not allowed.
 
 ## 2. Pick the tier

@@ -1,8 +1,8 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { brief, built, project } from "./helpers.mjs";
+import { brief, built, project, report, review } from "./helpers.mjs";
 
 const setup = (t, { briefOpts, ...opts } = {}, build = {}) => {
   const text = brief(briefOpts);
@@ -18,9 +18,61 @@ const verdict = (name, code, pattern, opts, build) => test(name, async t => {
 
 describe("check-task", { concurrency: 8 }, () => {
   verdict("clean task passes from the main checkout", 0, /^ok   003-demo/);
-  test("clean task passes from the task's worktree", async t => {
+  test("from the task's worktree it warns that the brief is the builder's copy", async t => {
     const { p, w } = setup(t);
-    assert.equal((await p.run("check-task.mjs", ["003"], w)).code, 0);
+    const r = await p.run("check-task.mjs", ["003"], w);
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /^WARN 003[^]*the builder's own copy/);
+  });
+  test("a report naming another branch fails", async t => {
+    const p = project(t);
+    const w = p.worktree();
+    p.git(["branch", "harmless"]);
+    p.write(".cstack/tasks/003-demo.md", brief() + report({ base: p.base }).replace("task/003-demo", "harmless"), w);
+    p.commit(w);
+    const r = await p.run("check-task.mjs", ["003"]);
+    assert.equal(r.code, 1);
+    assert.match(r.out, /expected task\/003-demo/);
+  });
+  test("a report with a later base cannot hide earlier commits", async t => {
+    const p = project(t);
+    const w = p.worktree();
+    p.write(".cstack/STATE.md", "hidden edit\n", w);
+    p.commit(w);
+    p.write(".cstack/tasks/003-demo.md", brief() + report({ base: p.git(["rev-parse", "HEAD"], w) }), w);
+    p.commit(w);
+    const r = await p.run("check-task.mjs", ["003"]);
+    assert.equal(r.code, 1);
+    assert.match(r.out, /is not where task\/003-demo left work/);
+  });
+  test("still works after the work branch moves on", async t => {
+    const { p } = setup(t);
+    p.write("other.js", "1\n");
+    p.commit();
+    const r = await p.run("check-task.mjs", ["003"]);
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /2 files changed/);
+  });
+  test("a passed review already on the branch is pointed out", async t => {
+    const { p, w } = setup(t);
+    appendFileSync(join(w, ".cstack/tasks/003-demo.md"), review());
+    assert.match((await p.run("check-task.mjs", ["003"])).out, /already carries a passed review/);
+  });
+  test("linked proof and a builder's review log are not copied", async t => {
+    const { p, w } = setup(t, { ignore: ".cstack/proof/\n" });
+    p.write("secret.txt", "private\n");
+    p.write(".cstack/proof/003-review.log", "exit 0\n", w);
+    symlinkSync(join(p.dir, "secret.txt"), join(w, ".cstack/proof/003-check.log"));
+    await p.run("check-task.mjs", ["003"]);
+    assert.ok(!existsSync(join(p.dir, ".cstack/proof/003-check.log")));
+    assert.ok(!existsSync(join(p.dir, ".cstack/proof/003-review.log")));
+  });
+  test("a linked proof folder is not copied", async t => {
+    const { p, w } = setup(t, { ignore: ".cstack/proof\n" });
+    p.write("../outside/003-check.log", "private\n");
+    symlinkSync(join(p.dir, "../outside"), join(w, ".cstack/proof"));
+    await p.run("check-task.mjs", ["003"]);
+    assert.ok(!existsSync(join(p.dir, ".cstack/proof/003-check.log")));
   });
   test("no report yet fails", async t => {
     const r = await project(t).run("check-task.mjs", ["003"]);

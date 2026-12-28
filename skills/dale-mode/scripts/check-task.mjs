@@ -5,10 +5,10 @@
 // If the task was built in another worktree and proof/ is gitignored, copies its NNN-* proof files here, so they outlive the worktree.
 // Usage: node check-task.mjs <NNN> [project root]   Exit 1 on any FAIL. Writes only to .cstack/proof/.
 
-import { readdirSync, existsSync, writeFileSync, mkdirSync, copyFileSync, statSync, realpathSync } from "node:fs";
+import { readdirSync, existsSync, writeFileSync, mkdirSync, copyFileSync, statSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
-import { readTask, worktrees } from "./task-files.mjs";
+import { currentBranch, isOwnFile, readTask, taskBranch, worktrees } from "./task-files.mjs";
 
 const [num, rootArg] = process.argv.slice(2);
 if (!num) { console.error("usage: node check-task.mjs <NNN> [project root]"); process.exit(2); }
@@ -31,13 +31,29 @@ const reports = [...text.matchAll(/^## Report(?: \(round \d+\))?\s*$/gm)];
 if (!reports.length) { console.log(`FAIL ${file}: no ## Report yet`); process.exit(1); }
 const lastReport = text.slice(reports.at(-1).index).split(/^## (?!Report)/m)[0];
 const field = k => (lastReport.match(new RegExp(`^${k}:\\s*(\\S+)`, "im")) || [])[1];
-const branch = field("branch");
-const base = field("base");
-if (!branch || !base) { console.log(`FAIL ${file}: report needs branch: and base:`); process.exit(1); }
-const range = `${base}..${branch}`;
+const stop = msg => { console.log(`FAIL ${file}: ${msg}`); process.exit(1); };
+const reported = { branch: field("branch"), base: field("base") };
+if (!reported.branch || !reported.base) stop("report needs branch: and base:");
+
+// Work out the range from git, not from the report: otherwise a report could hide commits from this check.
+const branch = taskBranch(file);
+if (reported.branch !== branch) stop(`report names branch ${reported.branch}, expected ${branch}`);
+const here = currentBranch(root);
+const statePath = join(root, ".cstack", "STATE.md");
+const stateWork = existsSync(statePath) && (readFileSync(statePath, "utf8").match(/^work branch:\s*(\S+)\s*$/im) || [])[1];
+const work = stateWork || here;
+if (!work || work === branch) stop("cannot tell which branch this task merges into: set `work branch:` in STATE.md");
+let base;
+try { base = git("merge-base", `refs/heads/${work}`, `refs/heads/${branch}`).trim(); } catch (e) { stop(e.message); }
+if (base === git("rev-parse", `refs/heads/${branch}`).trim()) stop(`${branch} has no commits that ${work} does not already have`);
+if (!/^[0-9a-f]{7,40}$/i.test(reported.base) || spawnSync("git", ["merge-base", "--is-ancestor", reported.base, base], { cwd: root }).status !== 0)
+  stop(`reported base ${reported.base} is not where ${branch} left ${work} (${base.slice(0, 12)})`);
+const range = `${base}..refs/heads/${branch}`;
 
 const results = [];
 const add = (level, msg) => results.push({ level, msg });
+if (here === branch) add("WARN", `run from ${branch}, so the brief is the builder's own copy: switch to ${work} and rerun`);
+if (/^result:\s*pass/im.test(text.slice(reports.at(-1).index).split(/^## Review\b/m)[1] || "")) add("WARN", "the task branch already carries a passed review: ignore it unless the lead wrote it");
 
 let changed;
 try { changed = git("diff", "--name-only", range).split("\n").filter(Boolean); }
@@ -112,9 +128,9 @@ const from = tree && join(tree, ".cstack", "proof");
 if (from && existsSync(from) && realpathSync(from) !== realpathSync(proof)) {
   const id = file.match(/^\d+/)[0];
   let copied = 0;
-  for (const f of readdirSync(from).filter(f => f.startsWith(`${id}-`) && f !== `${id}-diff.patch`)) {
+  for (const f of readdirSync(from).filter(f => f.startsWith(`${id}-`) && f !== `${id}-diff.patch` && f !== `${id}-review.log`)) {
     const src = join(from, f), dest = join(proof, f);
-    if (!statSync(src).isFile() || spawnSync("git", ["check-ignore", "-q", dest], { cwd: root }).status !== 0) continue;
+    if (!isOwnFile(tree, src) || lstatSync(dest, { throwIfNoEntry: false })?.isSymbolicLink() || spawnSync("git", ["check-ignore", "-q", dest], { cwd: root }).status !== 0) continue;
     if (existsSync(dest) && statSync(dest).mtimeMs >= statSync(src).mtimeMs) continue;
     copyFileSync(src, dest);
     copied++;
@@ -125,7 +141,7 @@ if (from && existsSync(from) && realpathSync(from) !== realpathSync(proof)) {
 // Report
 const fails = results.filter(r => r.level === "FAIL").length;
 const warns = results.some(r => r.level === "WARN");
-console.log(`${fails ? "FAIL" : warns ? "WARN" : "ok  "} ${file}  (${range}, ${changed.length} files changed)`);
+console.log(`${fails ? "FAIL" : warns ? "WARN" : "ok  "} ${file}  (${base.slice(0, 12)}..${branch}, ${changed.length} files changed)`);
 for (const r of results) console.log(`  ${r.level.padEnd(4)} ${r.msg}`);
 console.log(`  diff  ${stat || "no reviewable changes"} → ${out.replace(root + "/", "")}`);
 process.exit(fails ? 1 : 0);

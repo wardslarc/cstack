@@ -5,7 +5,7 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
-import { readTask, worktrees } from "./task-files.mjs";
+import { currentBranch, readTask, taskBranch, worktrees } from "./task-files.mjs";
 
 const root = process.argv[2] || process.cwd();
 const dir = join(root, ".cstack");
@@ -32,8 +32,9 @@ if (existsSync(statePath)) {
 // Tasks
 const tasksDir = join(dir, "tasks");
 const trees = worktrees(root);
+const here = currentBranch(root);
 const tasks = existsSync(tasksDir)
-  ? readdirSync(tasksDir).filter(f => /^\d+.*\.md$/.test(f)).sort().map(f => parseTask(f, readTask(root, f, trees).text))
+  ? readdirSync(tasksDir).filter(f => /^\d+.*\.md$/.test(f)).sort().map(f => parseTask(f, readTask(root, f, trees)))
   : [];
 
 function lastSection(text, name) {
@@ -48,25 +49,28 @@ function lastSection(text, name) {
   return { ...last, field };
 }
 
-function parseTask(file, text) {
+function parseTask(file, { brief, text }) {
   const num = file.match(/^(\d+)/)[1];
-  const title = (text.match(/^#\s+(.*)$/m) || [])[1] || file;
+  const title = (brief.match(/^#\s+(.*)$/m) || [])[1] || file;
   const tag = (title.match(/\[(gemini|claude)\]/i) || [])[1]?.toLowerCase() || "untagged";
-  const deps = ((text.match(/^depends on:\s*(.*)$/im) || [])[1] || "")
+  const deps = ((brief.match(/^depends on:\s*(.*)$/im) || [])[1] || "")
     .split(/[,\s]+/).filter(d => /^\d+$/.test(d)).map(d => d.padStart(num.length, "0"));
-  const supersedes = ((text.match(/^supersedes:\s*(\d+)/im) || [])[1]) || null;
+  const supersedes = ((brief.match(/^supersedes:\s*(\d+)/im) || [])[1]) || null;
   const report = lastSection(text, "Report");
   const review = lastSection(text, "Review");
   let status = "open";
   if (report && (!review || review.index < report.index)) status = report.field("result") === "blocked" ? "blocked" : "built";
   if (review && (!report || review.index > report.index)) status = /^pass/i.test(review.field("result")) ? "passed" : "failed";
   if (review && /superseded/i.test(review.field("result") + " " + text.slice(review.index))) status = "superseded";
+  // Only the lead passes a task. A pass that exists only on the task branch could be the builder's own, so it doesn't count yet.
+  const unverified = status === "passed" && (here === taskBranch(file) || lastSection(brief, "Review")?.round !== review.round);
+  if (unverified) status = "built";
   const sumField = k => [...text.matchAll(new RegExp(`^${k}:\\s*(\\d+)`, "gim"))].reduce((a, m) => a + Number(m[1]), 0);
   const sections = text.split(/^## /m).slice(1);
   const reportCount = sections.filter(s => /^Report(?:\s*\(round \d+\))?\r?\n/i.test(s)).length;
   const reviewFails = sections.filter(s => /^Review(?:\s*\(round \d+\))?\r?\n/i.test(s) && /^result:\s*fail\b/im.test(s)).length;
   return {
-    file, num, title, tag, deps, supersedes, status,
+    file, num, title, tag, deps, supersedes, status, unverified,
     branch: report?.field("branch") || null,
     tier: review?.field("tier").toLowerCase() || "",
     crossFamily: review?.field("cross-family").toLowerCase() || "",
@@ -100,7 +104,7 @@ for (const t of tasks) {
 // Drift
 const drift = [];
 for (const t of tasks) {
-  if (t.status === "built") drift.push(`${t.num} built, not reviewed`);
+  if (t.status === "built") drift.push(t.unverified ? `${t.num} has a pass only on its task branch: merge it only if you know the lead wrote that review, otherwise review it` : `${t.num} built, not reviewed`);
   if (t.status === "passed" && !isMerged(t)) drift.push(`${t.num} passed, not merged (${t.branch})`);
   if (t.tag === "untagged") drift.push(`${t.num} has no [gemini]/[claude] tag`);
   for (const d of t.deps) if (!byNum[d]) drift.push(`${t.num} depends on missing task ${d}`);

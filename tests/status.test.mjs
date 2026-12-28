@@ -55,12 +55,25 @@ describe("status", { concurrency: 8 }, () => {
     appendFileSync(join(w, task), review());
     p.commit(w);
     const before = await p.run("status.mjs");
-    assert.match(before.out, /003 passed, not merged/);
+    assert.match(before.out, /1 built[^]*003 has a pass only on its task branch/);
     assert.doesNotMatch(before.out, /ready:/);
     p.git(["merge", "-q", "--no-ff", "--no-edit", "task/003-demo"]);
     const after = await p.run("status.mjs");
     assert.match(after.out, /ready:\n  004 gemini/);
     assert.doesNotMatch(after.out, /not merged/);
+  });
+  test("a pass on the checked-out task branch is not trusted either", async t => {
+    const p = project(t);
+    const w = built(p);
+    appendFileSync(join(w, task), review());
+    assert.match((await p.run("status.mjs", [], w)).out, /003 has a pass only on its task branch/);
+  });
+  test("the builder cannot change its tag, dependencies or what it supersedes", async t => {
+    const p = project(t, { tasks: { "003-demo.md": brief({ tag: "claude" }), "004-next.md": brief({ num: "004" }) } });
+    built(p, { text: brief().replace("depends on: none", "depends on: 009\nsupersedes: 004") });
+    const r = await p.run("status.mjs");
+    assert.match(r.out, /0 superseded/);
+    assert.doesNotMatch(r.out, /missing task 009/);
   });
   test("client profile: gitignored .cstack still works from the main checkout", async t => {
     const p = project(t);
