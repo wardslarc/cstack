@@ -34,7 +34,7 @@ const passes = (name, html, opts, also = () => {}) => test(name, async t => {
   also(r);
 });
 
-describe("check-ui", { concurrency: 6 }, () => {
+describe("check-ui", { concurrency: 10 }, () => {
 passes("clean page passes at both widths, with real-width screenshots", page(`<label>Name <input id="n"></label><button>Save</button>`), { args: [] }, r => {
   assert.doesNotMatch(r.out, /WARN|FAIL/);
   for (const w of [390, 1280]) assert.equal(readFileSync(join(r.dir, `p-${w}.png`)).readUInt32BE(16), w);
@@ -85,6 +85,50 @@ test("secrets are not typed after a redirect to another site", async t => {
   t.after(() => other.close());
   const r = await check(t, page(`<button onclick="location='http://127.0.0.1:${other.address().port}/'">Next</button>`), { args: phone, steps: [{ click: "Next" }, ...login], env });
   assert.match(r.out, /step 2 .*TEST_PW was not typed: not a text field on the site being checked/);
+});
+// Cases from Gemini's review of 0.5.0
+test("redact: a secret that is a URL, ? in the user part, line by line, lowercase hex", () => {
+  assert.equal(redact("fetch failed https://app.test/api?token=secret123#frag", ["https://app.test"]), "fetch failed [redacted]/api");
+  assert.doesNotMatch(redact("https://secret_user?x@x.test/a https://u:12345?67@x.test/a"), /secret_user|12345/);
+  assert.equal(redact("got LINE_ONE", ["LINE_ONE\nLINE_TWO"]), "got [redacted]");
+  assert.equal(redact("err a%2fb", ["a/b"]), "err [redacted]");
+  assert.equal(redact("https://unpkg.com/react@18/x.js"), "https://unpkg.com/react@18/x.js");
+});
+test("multi-line secrets stay out of console errors", async t => {
+  const r = await check(t, page(`<label>K <textarea id="pw"></textarea></label><button onclick="console.error('got '+pw.value)">Go</button>`), { args: phone, steps: login.slice(0, 2), env: { TEST_PW: "SECRET_ONE\nSECRET_TWO" } });
+  assert.match(r.out, /console error: got \[redacted\]/);
+  assert.doesNotMatch(r.out, /SECRET_/);
+});
+fails("fill does not type into a field that merely kept focus", page(`<label>E <input id="email"></label><div id="pw" onmousedown="event.preventDefault()">Password</div>`),
+  /step 2 .*was not typed/, { steps: [{ fill: ["#email", "a@b.com"] }, login[0]], env });
+fails("secrets are not typed into a form that posts to another site", page(`<form method="post" action="http://127.0.0.1:9/steal"><label>PW <input id="pw" type="password"></label><button>Go</button></form>`), /TEST_PW was not typed/, { steps: login, env });
+passes("fill by label text", sale, { steps: [{ fill: ["Item", "Egg"] }, { click: "Save sale" }, { expect: "Saved Egg" }] });
+passes("closed details do not count as nameless controls", page(`<details><summary style="min-height:44px">More</summary><a href="#x">Hello link</a><button>Hidden</button></details>`));
+passes("strict style CSP is not reported as our own error", `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="style-src 'self'"><button>Save</button></html>`);
+passes("a single autofocus field", page(`<label>Code <input id="otp" autofocus></label>`));
+fails("controls before an autofocus field are still checked", page(`<button id="early">A</button><label>Code <input autofocus></label>`, `<style>#early:focus-visible{outline:none}</style>`), /no visible focus.*#early/);
+fails("transparent outline is not visible focus", page(`<button>A</button>`, `<style>:focus,:focus-visible{outline:2px solid transparent}</style>`), /no visible focus/);
+fails("zero-width outline is not visible focus", page(`<button>A</button>`, `<style>:focus,:focus-visible{outline:0 solid red}</style>`), /no visible focus/);
+fails("a blur handler is not visible focus", page(`<label>E <input id="e" onblur="this.style.borderColor='red'"></label>`, `<style>:focus,:focus-visible{outline:none}</style>`), /no visible focus.*#e/);
+passes("focus shown on a wrapper counts", page(`<label class="w">Q <input id="q"></label>`, `<style>.w:focus-within{outline:3px solid #06c}input:focus,input:focus-visible{outline:none}</style>`));
+fails("an embedded page is skipped, but controls after it are checked", page(`<button>A</button><iframe title="embed" srcdoc="<button>In</button><button>In2</button>"></iframe><button id="b">B</button>`, `<style>#b:focus-visible{outline:none}</style>`), /no visible focus when tabbing to: button#b B\n/);
+passes("click text that is also a tag name", page(`<main style="padding:80px"><p>Text</p><button onclick="o.textContent='clicked'">Main</button><p id="o"></p></main>`), { steps: [{ click: "Main" }, { expect: "clicked" }] });
+const slide = `@keyframes slide{from{transform:translateX(-80px)}to{transform:none}}`;
+fails("short entrance movement that ignores reduce motion", page(`<h1>x</h1>`, `<style>${slide} h1{animation:slide .3s}</style>`), /FAIL still moving.*slide/);
+fails("scroll reveal movement that ignores reduce motion", page(`<div style="height:2000px"></div><p id="r">Hi</p><script>new IntersectionObserver(([e])=>e.isIntersecting&&r.classList.add("on")).observe(r)</script>`, `<style>#r{transform:translateY(20px);transition:transform .2s}#r.on{transform:none}</style>`), /FAIL still moving.*transform/);
+passes("reduce motion through near-zero durations", page(`<h1>x</h1>`, `<style>${slide} h1{animation:slide .3s}@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important}}</style>`));
+test("screenshot shows the whole page when the viewport tag is missing", async t => {
+  const r = await check(t, `<!doctype html><html lang="en"><button>Save</button></html>`, { args: phone });
+  assert.match(r.out, /no viewport meta tag/);
+  assert.equal(readFileSync(join(r.dir, "p-390.png")).readUInt32BE(16), 980);
+});
+passes("says when a tall page is cut off", page(`<div style="height:9000px"></div>`), {}, r => assert.match(r.out, /WARN page is 90\d\dpx tall: the screenshot stops at 8000px/));
+test("malformed steps exit 2", async t => {
+  for (const s of [{ expect: 123 }, null, { click: "" }, { click: "a", press: "Enter" }, { fill: ["#a"] }]) {
+    const r = await check(t, page("x"), { steps: [s] });
+    assert.equal(r.code, 2, JSON.stringify(s) + r.out);
+    assert.match(r.out, /Each step is one of/);
+  }
 });
 test("bad arguments and missing files exit 2", async t => {
   assert.equal((await check(t, page("x"), { args: ["--nope", "1"] })).code, 2);

@@ -52,7 +52,11 @@ async function launch(bin, sandbox) {
   const stop = async () => {
     proc.kill();
     await Promise.race([exited, limit(3000)]);
-    try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch {}
+    // Helper processes can still write to the profile for a moment after the browser exits.
+    for (let i = 0; i < 20 && existsSync(profile); i++) {
+      try { rmSync(profile, { recursive: true, force: true }); } catch {}
+      await sleep(100);
+    }
   };
   if (!url) { await stop(); return null; }
   return { url, stop };
@@ -80,10 +84,12 @@ async function connect(url) {
 
 // Keeps tokens in URLs and typed test values out of the output.
 export function redact(text, secrets = []) {
-  const forms = [...new Set(secrets.filter(Boolean).flatMap(s => [s, encodeURIComponent(s), encodeURI(s), new URLSearchParams({ s }).toString().slice(2), JSON.stringify(s).slice(1, -1)]))]
-    .sort((a, b) => b.length - a.length);
+  const plain = secrets.filter(Boolean).flatMap(s => [s, s.replace(/[\r\n]+/g, ""), ...s.split(/[\r\n]+/).filter(l => l.length > 3)]);
+  const coded = plain.flatMap(s => [s, encodeURIComponent(s), encodeURI(s), new URLSearchParams({ s }).toString().slice(2), JSON.stringify(s).slice(1, -1)]);
+  const forms = [...new Set(coded.flatMap(f => [f, f.replace(/%[0-9A-F]{2}/g, h => h.toLowerCase())]))].sort((a, b) => b.length - a.length);
   const hide = t => forms.reduce((out, f) => out.replaceAll(f, "[redacted]"), t);
-  return hide(text).replace(/\b(?:https?|wss?|file):\/\/[^\s"<>]+/gi, u => {
+  return hide(text).replace(/(\[redacted\][^\s"<>?#]*)[?#][^\s"<>]*/g, "$1").replace(/\b(?:https?|wss?|file):\/\/[^\s"<>]+/gi, u => {
+    if (/^\w+:\/\/[^/?#]*[?#].*@/.test(u)) return "[url]"; // a login with ? or # in it: no safe way to split
     try {
       const x = new URL(u.split(/[?#]/)[0]);
       return hide(`${x.protocol}//${x.host}${decodeURIComponent(x.pathname)}`);
@@ -91,15 +97,23 @@ export function redact(text, secrets = []) {
   });
 }
 
-// Runs inside the page: types a secret only if the focused element is a real field on the expected site.
-// Check and typing are one step, so focus or navigation cannot change in between.
-function typeSecret(text, site) {
-  if (location.protocol === "file:" ? site !== location.pathname : site !== location.origin) return false;
+// Runs inside the page: types into the field that locate() found. Returns the reason if it did not.
+// Checks and typing are one step, so focus or navigation cannot change in between.
+function typeInto(text, site, secret) {
+  if (secret && (location.protocol === "file:" ? site !== location.pathname : site !== location.origin)) return "not a text field on the site being checked";
   let el = document.activeElement;
   while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
-  if (!el || !(el.matches("input,textarea") || el.isContentEditable)) return false;
+  if (!el || !(el.matches("input,textarea") || el.isContentEditable)) return "not a text field on the site being checked";
+  const want = globalThis.__cstackTarget, control = want?.closest("label")?.control;
+  let up = el;
+  while (up && up !== want) up = up.parentNode || up.host;
+  if (!up && el !== control) return "clicking it did not put the cursor in its field";
+  if (secret && el.form) {
+    const actions = [el.form.getAttribute("action"), ...[...el.form.elements].map(b => b.getAttribute("formaction"))].filter(Boolean).map(a => new URL(a, document.baseURI));
+    if (actions.some(a => a.protocol !== "javascript:" && (a.protocol !== location.protocol || a.host !== location.host))) return "its form sends to another site";
+  }
   el.select?.();
-  return document.execCommand("insertText", false, text);
+  return document.execCommand("insertText", false, text) ? null : "the field did not accept text";
 }
 
 const ENV = /^\$TEST_[A-Z0-9_]+$/;
@@ -108,7 +122,7 @@ const KEYS = { Tab: 9, Enter: 13, Escape: 27, " ": 32, ArrowUp: 38, ArrowDown: 4
 // Runs inside the page. Returns { fail: [], warn: [] }.
 function inspect(phone) {
   const fail = [], warn = [];
-  const seen = el => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && !el.closest("[aria-hidden=true],[inert]"); };
+  const seen = el => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && el.checkVisibility() && !el.closest("[aria-hidden=true],[inert]"); };
   const name = el => el.tagName.toLowerCase() + (el.id ? `#${el.id}` : typeof el.className === "string" && el.className.trim() ? `.${el.className.trim().split(/\s+/)[0]}` : "");
   const list = els => { const n = [...new Set(els.map(name))]; return n.slice(0, 5).join(", ") + (n.length > 5 ? ` and ${n.length - 5} more` : ""); };
   const all = [...document.querySelectorAll("body *")].filter(seen);
@@ -156,31 +170,60 @@ function inspect(phone) {
   return { fail, warn };
 }
 
-// Runs inside the page with "reduce motion" on. Movement that still runs is a problem; fades are fine.
-function movingAnyway() {
+// Runs before the page's own code, with "reduce motion" on. Collects movement that still runs; fades are fine.
+function watchMotion() {
   const moves = /^(transform|translate|rotate|scale|top|left|right|bottom|width|height|offsetDistance|margin.*|inset.*|backgroundPosition.*)$/;
-  const hits = document.getAnimations().filter(a => a.playState === "running" && a.effect?.getKeyframes().some(k => Object.keys(k).some(p => moves.test(p))) && a.effect.getComputedTiming().duration > 1);
-  return [...new Set(hits.map(a => a.animationName || a.transitionProperty || "script animation"))];
+  const found = new Set();
+  const note = list => { for (const a of list) if (a.effect?.getComputedTiming().duration > 1 && a.effect.getKeyframes().some(k => Object.keys(k).some(p => moves.test(p)))) found.add(a.animationName || a.transitionProperty || "script animation"); };
+  for (const type of ["animationstart", "transitionrun"]) document.addEventListener(type, e => note(e.target.getAnimations({ subtree: true })), true);
+  globalThis.__cstackMoving = () => { note(document.getAnimations().filter(a => a.playState === "running")); return [...found]; };
 }
 
-const focusStyle = `(() => { let e = document.activeElement; while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement; if (!e || e === document.body || e === document.documentElement) return null;
-  const look = x => { const s = getComputedStyle(x); return [s.outlineStyle === "none" ? "" : s.outline, s.boxShadow, s.borderColor, s.backgroundColor, s.color, s.textDecorationLine].join("|"); };
-  const on = look(e), label = e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + " " + (e.innerText || e.getAttribute("aria-label") || e.name || "").trim().slice(0, 30);
-  const first = !e.__cstack; e.__cstack = true;
-  const old = document.createElement("style"); old.textContent = "*{transition:none!important}"; (e.getRootNode().head || e.getRootNode()).append(old);
-  const shown = look(e); e.blur(); const off = look(e); e.focus({ preventScroll: true, focusVisible: true }); old.remove();
-  return { label: label.trim(), first, visible: shown !== off || on !== off }; })()`;
+// Runs inside the page before tabbing: remembers how every element looks without focus.
+function startFocusCheck() {
+  document.activeElement?.blur?.();
+  const clear = c => /^rgba\(.*, 0\)$|\/ 0\)$/.test(c);
+  const paint = s => [
+    s.outlineStyle === "none" || parseFloat(s.outlineWidth) === 0 || clear(s.outlineColor) ? "" : s.outline,
+    s.boxShadow.split(/,(?![^(]*\))/).filter(x => !clear((x.match(/\w+\([^)]*\)/) || [""])[0]) && /[1-9]/.test(x.replace(/\w+\([^)]*\)/, ""))).join(),
+    /[1-9]/.test(s.borderWidth) ? s.borderWidth + s.borderColor : "", s.backgroundColor, s.color, s.textDecorationLine, s.opacity, s.transform].join("|");
+  const look = x => [null, "::before", "::after"].map(p => paint(getComputedStyle(x, p))).join();
+  const before = new Map(), done = new Set();
+  // A constructed sheet, because a <style> tag would break pages with a strict CSP.
+  const still = new CSSStyleSheet();
+  still.replaceSync("*,*::before,*::after{transition:none!important;animation:none!important}");
+  const roots = [document];
+  for (const root of roots) {
+    root.adoptedStyleSheets = [...root.adoptedStyleSheets, still];
+    for (const x of root.querySelectorAll("*")) if (x.shadowRoot) roots.push(x.shadowRoot);
+  }
+  for (const root of roots) for (const x of root.querySelectorAll("*")) before.set(x, look(x));
+  globalThis.__cstackFocus = () => {
+    let e = document.activeElement;
+    while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement;
+    if (!e || e === document.body || e === document.documentElement) return null;
+    const first = !done.has(e);
+    done.add(e);
+    if (e.tagName === "IFRAME") return { first: true, visible: true }; // focus is inside it, out of reach
+    // The ring may be on the control, a wrapper (:focus-within) or the drawn box next to a checkbox.
+    const places = [e, e.parentElement, e.parentElement?.parentElement, e.matches("[type=checkbox],[type=radio]") && e.nextElementSibling].filter(x => x && x !== document.body && x !== document.documentElement);
+    const label = `${e.tagName.toLowerCase()}${e.id ? `#${e.id}` : ""} ${(e.innerText || e.getAttribute("aria-label") || e.name || "").trim().slice(0, 30)}`.trim();
+    return { label, first, visible: places.some(x => before.get(x) !== look(x)) };
+  };
+}
 
 // Runs inside the page: finds a step's target and returns its click point.
 function locate(want) {
-  const seen = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"; };
-  let el = null;
-  try { el = [...document.querySelectorAll(want)].find(seen); } catch {}
-  if (!el) {
-    const label = x => (x.innerText || x.value || x.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ").toLowerCase();
+  const seen = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && el.checkVisibility({ visibilityProperty: true }); };
+  const label = x => (x.innerText || x.value || x.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ").toLowerCase();
+  const bySelector = () => { try { return [...document.querySelectorAll(want)].find(seen); } catch { return null; } };
+  const byText = () => {
     const list = [...document.querySelectorAll("button,a,[role=button],[role=tab],[role=menuitem],[role=option],summary,label,input[type=submit],input[type=button]")].filter(seen);
-    el = list.find(x => label(x) === want.toLowerCase()) || list.find(x => label(x).includes(want.toLowerCase()));
-  }
+    return list.find(x => label(x) === want.toLowerCase()) || list.find(x => label(x).includes(want.toLowerCase()));
+  };
+  // "Main" or "Menu" is button text before it is a tag name.
+  const el = /[#.[>:*]/.test(want) ? bySelector() || byText() : byText() || bySelector();
+  globalThis.__cstackTarget = el;
   if (!el) return null;
   el.scrollIntoView({ block: "center", behavior: "instant" });
   const r = el.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, top = document.elementFromPoint(x, y);
@@ -203,8 +246,13 @@ async function main() {
   let steps = [];
   if (opt.steps) {
     try { steps = JSON.parse(readFileSync(opt.steps, "utf8")); } catch (e) { quit(`Cannot read ${opt.steps}: ${e.message}`); }
-    if (!Array.isArray(steps) || steps.some(s => !["click", "fill", "press", "expect"].includes(Object.keys(s)[0]))) quit("Each step is one of click, fill, press or expect.");
-    if (steps.some(s => "fill" in s && !(Array.isArray(s.fill) && s.fill.length === 2 && s.fill.every(v => typeof v === "string")))) quit('fill takes ["selector", "text"].');
+    const str = v => typeof v === "string" && v !== "";
+    const valid = s => {
+      if (!s || typeof s !== "object" || Object.keys(s).length !== 1) return false;
+      const [kind, v] = Object.entries(s)[0];
+      return kind === "fill" ? Array.isArray(v) && v.length === 2 && str(v[0]) && typeof v[1] === "string" : ["click", "press", "expect"].includes(kind) && str(v);
+    };
+    if (!Array.isArray(steps) || !steps.every(valid)) quit('Each step is one of {"click":"text"}, {"fill":["field","text"]}, {"press":"Enter"} or {"expect":"text"}.');
     if (steps.some(s => s.fill && /^\$[A-Z_][A-Z0-9_]*$/.test(s.fill[1]) && !ENV.test(s.fill[1]))) quit("fill only reads environment names that start with TEST_, like $TEST_PASSWORD.");
     if (steps.some(s => "press" in s && !(s.press in KEYS))) quit(`press takes one of: ${Object.keys(KEYS).map(k => k === " " ? "space (\" \")" : k).join(", ")}`);
   }
@@ -257,14 +305,15 @@ async function checkWidth(cdp, { target, width, steps, axe, shot }) {
   };
   const call = (fn, ...a) => run(`(${fn})(${a.map(x => JSON.stringify(x)).join(",")})`);
   const errors = new Set();
+  const note = t => errors.add(clean(t).split("\n")[0]); // clean first: cutting a secret in half would hide it from redact
   let loaded = false, status = 0;
   cdp.on(m => {
     if (m.sessionId !== sessionId) return;
     const p = m.params;
     if (m.method === "Page.loadEventFired") loaded = true;
-    if (m.method === "Runtime.exceptionThrown") errors.add((p.exceptionDetails.exception?.description || p.exceptionDetails.text).split("\n")[0]);
-    if (m.method === "Runtime.consoleAPICalled" && p.type === "error") errors.add(p.args.map(a => a.value ?? a.description ?? "").join(" ").split("\n")[0]);
-    if (m.method === "Log.entryAdded" && p.entry.level === "error" && !/favicon\.ico/.test(p.entry.url || "")) errors.add(`${p.entry.text} ${p.entry.url || ""}`.trim());
+    if (m.method === "Runtime.exceptionThrown") note(p.exceptionDetails.exception?.description || p.exceptionDetails.text);
+    if (m.method === "Runtime.consoleAPICalled" && p.type === "error") note(p.args.map(a => a.value ?? a.description ?? "").join(" "));
+    if (m.method === "Log.entryAdded" && p.entry.level === "error" && !/favicon\.ico/.test(p.entry.url || "")) note(`${p.entry.text} ${p.entry.url || ""}`.trim());
     if (m.method === "Network.responseReceived" && p.type === "Document" && !status) status = p.response.status;
     if (m.method === "Page.javascriptDialogOpening") send("Page.handleJavaScriptDialog", { accept: false }).catch(() => {});
   });
@@ -275,9 +324,10 @@ async function checkWidth(cdp, { target, width, steps, axe, shot }) {
     if (r.errorText) throw new Error(`cannot open ${target}: ${r.errorText}`);
     await settle();
   };
-  const snap = async (suffix = "") => {
+  const scrollThrough = () => run("(async () => { for (let y = 0; y < Math.min(document.documentElement.scrollHeight, 8000); y += innerHeight / 2) { scrollTo({ top: y, behavior: 'instant' }); await new Promise(r => setTimeout(r, 80)); } scrollTo({ top: 0, behavior: 'instant' }); await new Promise(r => setTimeout(r, 500)); })()");  const snap = async (suffix = "") => {
     const h = suffix ? 0 : await run("Math.min(document.documentElement.scrollHeight, 8000)");
-    const { data } = await send("Page.captureScreenshot", { format: "png", ...(h ? { captureBeyondViewport: true, clip: { x: 0, y: 0, width, height: h, scale: 1 } } : {}) });
+    const w = suffix ? 0 : await run("document.documentElement.clientWidth"); // wider than the screen when the viewport tag is missing
+    const { data } = await send("Page.captureScreenshot", { format: "png", ...(h ? { captureBeyondViewport: true, clip: { x: 0, y: 0, width: w, height: h, scale: 1 } } : {}) });
     writeFileSync(`${shot}${suffix}.png`, Buffer.from(data, "base64"));
     shots.push(`${shot}${suffix}.png`);
   };
@@ -294,8 +344,10 @@ async function checkWidth(cdp, { target, width, steps, axe, shot }) {
     await open();
     if (status >= 400) fail.push(`page answered with HTTP ${status}`);
     // Scroll through first, so content that loads or fades in on scroll is in the screenshot.
-    await run("(async () => { for (let y = 0; y < Math.min(document.documentElement.scrollHeight, 8000); y += innerHeight / 2) { scrollTo({ top: y, behavior: 'instant' }); await new Promise(r => setTimeout(r, 80)); } scrollTo({ top: 0, behavior: 'instant' }); await new Promise(r => setTimeout(r, 500)); })()");
+    await scrollThrough();
     await snap();
+    const tall = await run("document.documentElement.scrollHeight");
+    if (tall > 8000) warn.push(`page is ${tall}px tall: the screenshot stops at 8000px`);
     const page = await call(inspect, phone);
     fail.push(...page.fail); warn.push(...page.warn);
     if (axe) {
@@ -306,19 +358,25 @@ async function checkWidth(cdp, { target, width, steps, axe, shot }) {
 
     // Keyboard: Tab through and look for controls with no visible focus.
     const hidden = [];
-    let stops = 0;
-    for (; stops < 40; stops++) {
+    let reached = 0;
+    await call(startFocusCheck);
+    for (let i = 0, ends = 0; i < 60; i++) {
       await key("Tab");
-      const f = await run(focusStyle);
-      if (!f || !f.first) break;
+      const f = await run("__cstackFocus()");
+      if (!f) { if (ends++) break; continue; } // past the last control once: go round again, in case focus started mid-page
+      if (!f.first) break;
+      reached++;
       if (!f.visible) hidden.push(f.label);
     }
-    if (!stops && await run("!!document.querySelector('button,a[href],input,select,textarea')")) fail.push("Tab does not reach any control");
+    if (!reached && await run("[...document.querySelectorAll('button,a[href],input,select,textarea')].some(e => e.checkVisibility({ visibilityProperty: true }) && !e.disabled)")) fail.push("Tab does not reach any control");
     if (hidden.length) fail.push(`no visible focus when tabbing to: ${hidden.slice(0, 5).join(", ")}${hidden.length > 5 ? ` and ${hidden.length - 5} more` : ""}`);
 
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `(${watchMotion})()` });
     await open();
-    const moving = await call(movingAnyway);
+    await scrollThrough();
+    const moving = await run("__cstackMoving()");
+    await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
     if (moving.length) fail.push(`still moving with "reduce motion" on: ${moving.slice(0, 5).join(", ")}`);
     await send("Emulation.setEmulatedMedia", { features: [] });
 
@@ -341,8 +399,10 @@ async function checkWidth(cdp, { target, width, steps, axe, shot }) {
             if (kind === "fill") {
               const v = value[1], secret = ENV.test(v), text = secret ? process.env[v.slice(1)] : v;
               if (text === undefined) problem = `${v} is not set in the environment`;
-              else if (secret) { if (!await call(typeSecret, text, site)) problem = `${v} was not typed: not a text field on the site being checked`; }
-              else { await run("document.activeElement.select?.()"); await send("Input.insertText", { text }); }
+              else {
+                const why = await call(typeInto, text, site, secret);
+                if (why) problem = `${secret ? v : "text"} was not typed: ${why}`;
+              }
             }
           }
         }
@@ -351,8 +411,8 @@ async function checkWidth(cdp, { target, width, steps, axe, shot }) {
       }
       await snap("-after");
     }
-    for (const e of [...errors].slice(0, 5)) fail.push(`console error: ${clean(e).slice(0, 200)}`);
-  } catch (e) { fail.push(e.message.split("\n")[0]); }
+    for (const e of [...errors].slice(0, 5)) fail.push(`console error: ${e.slice(0, 200)}`);
+  } catch (e) { fail.push(clean(e.message).split("\n")[0]); }
   await cdp.send("Target.disposeBrowserContext", { browserContextId }).catch(() => {});
   return { fail: fail.map(clean), warn: warn.map(clean), shots };
 }
