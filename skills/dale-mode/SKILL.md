@@ -73,7 +73,7 @@ Task tags (`[claude]` / `[gemini]`) classify **risk**, not just vendor: `[claude
 .cstack/
   STATE.md           phase, current playbook, pointers, short log. Lead edits only.
   intake.md          the filled intake form (new-project only)
-  mock/              <slug>.html mocks and approval-<slug>.md
+  mock/              <slug>.html mocks, specs, steps files and approval-<slug>.md
   design.md          look, motion and the reasons behind them (UI projects)
   decisions.md       one entry per decision
   plan.md            architecture, security boundary, ordered task list
@@ -99,7 +99,7 @@ Read `profile:` from STATE.md. Default `personal`.
 | Profile | Approval | `.cstack/` in git |
 |---|---|---|
 | `personal` | Carls, one line in chat is enough | Commit all, except `security-report.md` (gitignored). |
-| `work` | the internal requester | Commit `plan.md`, `design.md`, `decisions.md`, `tasks/`, `learnings/`. Gitignore `intake.md`, `security-report.md`, `proof/`. Never change server config: write the request for the server provider instead. Follow the repo's Git host and conventions. |
+| `work` | the internal requester | Commit `plan.md`, `design.md`, `mock/`, `decisions.md`, `tasks/`, `learnings/`. Gitignore `intake.md`, `security-report.md`, `proof/`. Never change server config: write the request for the server provider instead. Follow the repo's Git host and conventions. |
 | `client` | the client | Gitignore all of `.cstack/`. It stays on Carls's machine (back it up separately). Builders in worktrees read task files by absolute path from the main checkout. No client data in commits, logs or fixtures. Write `decisions.md` and `plan.md` so the client could read them. |
 
 ## Autonomy

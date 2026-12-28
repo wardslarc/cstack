@@ -48,7 +48,7 @@ supersedes: <task number, only for a replacement task>
 
 ## Success check
 <A command to run, or exact steps to click, and the expected result.>
-<If UI: `node <dale-mode folder>/scripts/check-ui.mjs <page url> --name NNN-<screen>` → no FAIL>
+<If UI: start the app from this task's branch or worktree in the background on port 4NNN (task 012 → 4012), run `node <dale-mode folder>/scripts/check-ui.mjs http://localhost:4NNN/<page> --name NNN-<screen> [--steps .cstack/mock/<slug>-steps-1.json]` → no FAIL, then stop the app>
 ```
 
 ## design.md
@@ -58,7 +58,7 @@ At most 40 lines. Values first, reasons in a few words.
 ```markdown
 # Design: <product>
 
-purpose: operate | persuade (per area if both)
+purpose: operate | persuade | browse | read (per area if mixed)
 source: new | brand | extracted from <paths>
 
 ## Direction
@@ -69,7 +69,7 @@ source: new | brand | extracted from <paths>
 - Signature: <one small detail only this product would have>
 
 ## Tokens
-- Color: <background, surface, text, muted text, border, accent, success, warning, danger: hex>; accent is only for <what>
+- Color: <background, surface, text, muted text, border, accent, success, warning, danger: hex>; what each accent or category color means
 - Type: <families and why>; sizes <4-6 steps>; weights <2-3>
 - Space: <scale>; radius <values>; control height <px, 44 or more on phones>
 - Motion: fast <ms>, normal <ms>, easing <curve>; used for <what moves and why>

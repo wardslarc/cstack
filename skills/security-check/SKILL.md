@@ -5,11 +5,13 @@ description: Pre-ship security check. Runs whatever scanners are installed (secr
 
 # Security check
 
+`<dale-mode folder>` is the absolute path of the `dale-mode` folder next to this skill's folder.
+
 Scanners catch the known. The checklist catches the obvious that scanners miss. Do both.
 
 ## 1. Scanners
 
-Run `node ../dale-mode/scripts/doctor.mjs` to see which scanners exist, then run each one available. Never install a scanner without asking Carls first. Note any that are missing in the report, with its install command.
+Run `node <dale-mode folder>/scripts/doctor.mjs` to see which scanners exist, then run each one available. Never install a scanner without asking Carls first. Note any that are missing in the report, with its install command.
 
 | What | Tool | Command |
 |---|---|---|
