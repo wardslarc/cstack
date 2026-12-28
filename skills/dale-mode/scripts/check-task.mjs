@@ -91,7 +91,8 @@ const outside = changed.filter(f => f.startsWith("/"));
 if (outside.length) add("WARN", `${outside.length} changed file(s) outside this project folder: ${outside.slice(0, 5).join(", ")}`);
 
 // 3. Builder must not edit STATE.md, the plan or another task: a pass written there would look like the lead's after the merge
-for (const f of changed) if (/^\.cstack\/(?:state\.md|plan\.md|decisions\.md|tasks\/.*)$/i.test(f) && f !== `.cstack/tasks/${file}`) add("FAIL", `the builder edited ${f} (lead only)`);
+// (at any depth: a repo can hold several cstack projects)
+for (const f of fromRoot) if (/(?:^|\/)\.cstack\/(?:state\.md|plan\.md|decisions\.md|tasks\/.*)$/i.test(f) && f !== `${prefix}.cstack/tasks/${file}`) add("FAIL", `the builder edited ${f} (lead only)`);
 
 // In its own task file it may only add reports: the brief above them has to stay as the lead wrote it
 const show = ref => { const r = spawnSync("git", ["show", `${ref}:./.cstack/tasks/${file}`], { cwd: root, encoding: "utf8" }); return r.status === 0 ? r.stdout : null; };
@@ -99,8 +100,12 @@ const briefPart = s => s.split(/^## (?:Report|Review)\b/im)[0].replace(/\r\n/g, 
 const before = show(base), after = show(`refs/heads/${branch}`);
 if (after === null && before !== null) add("FAIL", "the builder deleted its own task file");
 if (after !== null && ![before, brief].some(s => s !== null && briefPart(s) === briefPart(after))) add("FAIL", "the brief was changed on the task branch (lead only, on the work branch)");
-const removed = git("log", "--numstat", "--format=", range, "--", `.cstack/tasks/${file}`).split("\n").reduce((n, l) => n + (Number(l.split("\t")[1]) || 0), 0);
-if (removed) add("WARN", `${removed} line(s) of the task file were changed or removed on the task branch: check no earlier review was altered`);
+// Every review ever committed on this branch, or in the lead's copy, must still be there word for word (text may be added after it)
+const reviews = t => t.replace(/\r\n/g, "\n").split(/^(?=## )/m).filter(x => /^## Review\b/i.test(x)).map(x => x.trim());
+const kept = reviews(after ?? text);
+const past = git("rev-list", "--full-history", range, "--", `.cstack/tasks/${file}`).split("\n").filter(Boolean).map(show);
+const lost = new Set([before, brief, ...past].filter(t => t !== null).flatMap(reviews).filter(r => !kept.some(k => k.startsWith(r))));
+if (lost.size) add("WARN", `${lost.size} earlier review(s) of this task were changed or removed on the task branch: find out who did it before you pass it`);
 
 // 4. Secrets
 let gitleaks = false;

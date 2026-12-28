@@ -113,8 +113,43 @@ describe("check-task", { concurrency: 8 }, () => {
     p.commit(w);
     p.write(file, first + report({ base: p.base, round: 2 }), w);
     p.commit(w);
-    assert.match((await p.run("check-task.mjs", ["003"])).out, /check no earlier review was altered/);
+    assert.match((await p.run("check-task.mjs", ["003"])).out, /1 earlier review\(s\)/);
   });
+  test("a review dropped inside a merge commit is pointed out", async t => {
+    const p = project(t);
+    const file = ".cstack/tasks/003-demo.md", first = brief() + report({ base: p.base });
+    const w = p.worktree();
+    p.write(file, first + review({ result: "fail" }), w);
+    p.commit(w);
+    p.write("other.js", "1\n");
+    p.commit();
+    p.git(["merge", "-q", "--no-commit", "--no-ff", "work"], w);
+    p.write(file, first + report({ base: p.base, round: 2 }), w);
+    p.commit(w);
+    assert.match((await p.run("check-task.mjs", ["003"])).out, /1 earlier review\(s\)/);
+  });
+  test("a review dropped from a file that looks binary is pointed out", async t => {
+    const p = project(t);
+    const file = ".cstack/tasks/003-demo.md", first = brief() + report({ base: p.base }) + "note: \0\n";
+    const w = p.worktree();
+    p.write(file, first + review({ result: "fail" }), w);
+    p.commit(w);
+    p.write(file, first, w);
+    p.commit(w);
+    assert.match((await p.run("check-task.mjs", ["003"])).out, /1 earlier review\(s\)/);
+  });
+  test("a normal rework round raises no warning", async t => {
+    const { p, w } = setup(t);
+    const file = join(w, ".cstack/tasks/003-demo.md");
+    appendFileSync(file, review({ result: "fail" }));
+    p.commit(w);
+    appendFileSync(file, report({ base: p.base, round: 2 }));
+    p.commit(w);
+    const r = await p.run("check-task.mjs", ["003"]);
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /^ok   003/);
+  });
+  verdict("another project's lead-only files in the same repo", 1, /edited other\/\.cstack\/tasks\/001-x\.md/, {}, { files: { "other/.cstack/tasks/001-x.md": "x\n" } });
   for (const dont of ["app/lib/", "lib/", "../shared/", "shared/"]) test(`subfolder project: Don't touch ${dont}`, async t => {
     const p = project(t);
     const text = brief({ dont });
@@ -154,7 +189,7 @@ describe("check-task", { concurrency: 8 }, () => {
     p.commit(w);
     const r = await p.run("check-task.mjs", ["003"], join(p.dir, "app"));
     assert.equal(r.code, 1, r.out);
-    assert.match(r.out, /edited \.cstack\/STATE\.md/);
+    assert.match(r.out, /edited app\/\.cstack\/STATE\.md/);
     assert.doesNotMatch(r.out, /003-demo\.md \(lead only\)/);
   });
   verdict("gitleaks finding", 1, /gitleaks found a secret/, { gitleaks: 1 });
