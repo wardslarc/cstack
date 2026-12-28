@@ -8,6 +8,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { redact } from "../skills/dale-mode/scripts/check-ui.mjs";
 
 const script = fileURLToPath(new URL("../skills/dale-mode/scripts/check-ui.mjs", import.meta.url));
 const page = (body, head = "") => `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>t</title>
@@ -33,7 +34,7 @@ const passes = (name, html, opts, also = () => {}) => test(name, async t => {
   also(r);
 });
 
-describe("check-ui", { concurrency: 4 }, () => {
+describe("check-ui", { concurrency: 6 }, () => {
 passes("clean page passes at both widths, with real-width screenshots", page(`<label>Name <input id="n"></label><button>Save</button>`), { args: [] }, r => {
   assert.doesNotMatch(r.out, /WARN|FAIL/);
   for (const w of [390, 1280]) assert.equal(readFileSync(join(r.dir, `p-${w}.png`)).readUInt32BE(16), w);
@@ -66,13 +67,24 @@ test("typed secrets and URL tokens stay out of the output", async t => {
   assert.match(r.out, /console error: bad \[redacted\] https:\/\/x\.test\/a/);
   assert.doesNotMatch(r.out, /hunter2|abc123|u:p@|frag/);
 });
-fails("secrets are not typed into an embedded page from elsewhere", page(`<iframe id="pw" title="x" srcdoc="<input autofocus>"></iframe>`), /TEST_PW was not typed: this field belongs to another site/, { steps: login, env });
+test("redact covers encoded, overlapping and oddly punctuated values", () => {
+  const pw = 'p@ss "w/1)';
+  for (const form of [pw, encodeURIComponent(pw), encodeURI(pw), new URLSearchParams({ pw }).toString().slice(3), JSON.stringify(pw)])
+    assert.doesNotMatch(redact(`x ${form} y`, [pw]), /p@ss|p%40ss|w\/1|w%2F1/, form);
+  assert.equal(redact("abc abcdef", ["abc", "abcdef"]), "[redacted] [redacted]");
+  assert.equal(redact("https://x.test/%68unter2/a", ["hunter2"]), "https://x.test/[redacted]/a");
+  assert.equal(redact("see https://x.test/a(b)'c?token=1)2'3#z end"), "see https://x.test/a(b)'c end");
+  assert.equal(redact("https://u:p)q@x.test/a"), "https://x.test/a");
+});
+fails("secrets are not typed into a closed shadow root", page(`<div id="pw"></div><script>const h=document.getElementById("pw").attachShadow({mode:"closed"});h.innerHTML="<iframe srcdoc='<input>'></iframe>"</script>`), /TEST_PW was not typed/, { steps: login, env });
+passes("secrets reach a field inside an open shadow root", page(`<div id="pw"></div><p id="o"></p><script>const h=document.getElementById("pw").attachShadow({mode:"open"});h.innerHTML="<label>PW <input style='width:100%;height:44px'></label>";h.querySelector("input").oninput=e=>o.textContent="length "+e.target.value.length</script>`), { steps: [login[0], { expect: "length 14" }], env });
+fails("secrets are not typed into an embedded page from elsewhere", page(`<iframe id="pw" title="x" srcdoc="<input autofocus>"></iframe>`), /TEST_PW was not typed: not a text field on the site being checked/, { steps: login, env });
 test("secrets are not typed after a redirect to another site", async t => {
   const other = createServer((q, s) => s.end(page(`<label>PW <input id="pw"></label>`))).listen(0, "127.0.0.1");
   await once(other, "listening");
   t.after(() => other.close());
   const r = await check(t, page(`<button onclick="location='http://127.0.0.1:${other.address().port}/'">Next</button>`), { args: phone, steps: [{ click: "Next" }, ...login], env });
-  assert.match(r.out, /step 2 .*TEST_PW was not typed: this field belongs to another site/);
+  assert.match(r.out, /step 2 .*TEST_PW was not typed: not a text field on the site being checked/);
 });
 test("bad arguments and missing files exit 2", async t => {
   assert.equal((await check(t, page("x"), { args: ["--nope", "1"] })).code, 2);

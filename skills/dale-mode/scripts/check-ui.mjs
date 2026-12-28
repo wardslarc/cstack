@@ -80,10 +80,26 @@ async function connect(url) {
 
 // Keeps tokens in URLs and typed test values out of the output.
 export function redact(text, secrets = []) {
-  for (const s of secrets) if (s) text = text.replaceAll(s, "[redacted]");
-  return text.replace(/\b(?:https?|wss?|file):\/\/[^\s"'<>)]+/gi, u => {
-    try { const x = new URL(u); return `${x.protocol}//${x.host}${x.pathname}`; } catch { return "[url]"; }
+  const forms = [...new Set(secrets.filter(Boolean).flatMap(s => [s, encodeURIComponent(s), encodeURI(s), new URLSearchParams({ s }).toString().slice(2), JSON.stringify(s).slice(1, -1)]))]
+    .sort((a, b) => b.length - a.length);
+  const hide = t => forms.reduce((out, f) => out.replaceAll(f, "[redacted]"), t);
+  return hide(text).replace(/\b(?:https?|wss?|file):\/\/[^\s"<>]+/gi, u => {
+    try {
+      const x = new URL(u.split(/[?#]/)[0]);
+      return hide(`${x.protocol}//${x.host}${decodeURIComponent(x.pathname)}`);
+    } catch { return "[url]"; }
   });
+}
+
+// Runs inside the page: types a secret only if the focused element is a real field on the expected site.
+// Check and typing are one step, so focus or navigation cannot change in between.
+function typeSecret(text, site) {
+  if (location.protocol === "file:" ? site !== location.pathname : site !== location.origin) return false;
+  let el = document.activeElement;
+  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+  if (!el || !(el.matches("input,textarea") || el.isContentEditable)) return false;
+  el.select?.();
+  return document.execCommand("insertText", false, text);
 }
 
 const ENV = /^\$TEST_[A-Z0-9_]+$/;
@@ -147,11 +163,11 @@ function movingAnyway() {
   return [...new Set(hits.map(a => a.animationName || a.transitionProperty || "script animation"))];
 }
 
-const focusStyle = `(() => { const e = document.activeElement; if (!e || e === document.body || e === document.documentElement) return null;
+const focusStyle = `(() => { let e = document.activeElement; while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement; if (!e || e === document.body || e === document.documentElement) return null;
   const look = x => { const s = getComputedStyle(x); return [s.outlineStyle === "none" ? "" : s.outline, s.boxShadow, s.borderColor, s.backgroundColor, s.color, s.textDecorationLine].join("|"); };
   const on = look(e), label = e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + " " + (e.innerText || e.getAttribute("aria-label") || e.name || "").trim().slice(0, 30);
   const first = !e.__cstack; e.__cstack = true;
-  const old = document.createElement("style"); old.textContent = "*{transition:none!important}"; document.head.append(old);
+  const old = document.createElement("style"); old.textContent = "*{transition:none!important}"; (e.getRootNode().head || e.getRootNode()).append(old);
   const shown = look(e); e.blur(); const off = look(e); e.focus({ preventScroll: true, focusVisible: true }); old.remove();
   return { label: label.trim(), first, visible: shown !== off || on !== off }; })()`;
 
@@ -229,7 +245,7 @@ async function checkWidth(cdp, { target, width, steps, axe, shot }) {
   const phone = width < 600, fail = [], warn = [], shots = [];
   const secrets = steps.filter(s => s.fill && ENV.test(s.fill[1])).map(s => process.env[s.fill[1].slice(1)]);
   const clean = t => redact(String(t), secrets);
-  const sameSite = href => { const a = new URL(href), b = new URL(target); return b.protocol === "file:" ? a.protocol === "file:" && a.pathname === b.pathname : a.origin === b.origin; };
+  const site = target.startsWith("file:") ? new URL(target).pathname : new URL(target).origin;
   const { browserContextId } = await cdp.send("Target.createBrowserContext");
   const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank", browserContextId });
   const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
@@ -324,9 +340,8 @@ async function checkWidth(cdp, { target, width, steps, axe, shot }) {
             for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
             if (kind === "fill") {
               const v = value[1], secret = ENV.test(v), text = secret ? process.env[v.slice(1)] : v;
-              const now = secret && await run("({ href: location.href, frame: document.activeElement?.tagName === 'IFRAME' })");
               if (text === undefined) problem = `${v} is not set in the environment`;
-              else if (secret && (now.frame || !sameSite(now.href))) problem = `${v} was not typed: this field belongs to another site`;
+              else if (secret) { if (!await call(typeSecret, text, site)) problem = `${v} was not typed: not a text field on the site being checked`; }
               else { await run("document.activeElement.select?.()"); await send("Input.insertText", { text }); }
             }
           }
