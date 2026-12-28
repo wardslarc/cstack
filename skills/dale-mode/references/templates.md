@@ -36,7 +36,6 @@ supersedes: <task number, only for a replacement task>
 - Read: <file path + function/component name, e.g. `src/lib/quote.ts` (calcTotal); line numbers only as a hint>
 - Data shape: <types/tables involved>
 - Mock: <.cstack/mock/<slug>.html, screen name, if UI>
-- Design: <theme file and base components to import; `.cstack/design.md` for the reasons, if UI>
 - Learnings: <relevant .cstack/learnings/ files, or none>
 
 ## Do
@@ -49,34 +48,6 @@ supersedes: <task number, only for a replacement task>
 ## Success check
 <A command to run, or exact steps to click, and the expected result.>
 <If UI: start the app from this task's branch or worktree in the background on port 4NNN (task 012 → 4012), run `node <dale-mode folder>/scripts/check-ui.mjs http://localhost:4NNN/<page> --name NNN-<screen> [--steps .cstack/mock/<slug>-steps-1.json]` → no FAIL, then stop the app>
-```
-
-## design.md
-
-At most 40 lines. Values first, reasons in a few words.
-
-```markdown
-# Design: <product>
-
-purpose: operate | persuade | browse | read (per area if mixed)
-source: new | brand | extracted from <paths>
-
-## Direction
-- Product: <what it does and for whom, one plain sentence>
-- Character: <2-3 concrete words; not clean, modern, sleek, minimal or premium>
-- World: <the place or material it belongs to, and what that gives the look>
-- Key moment: <the one screen or element that gets the most care>
-- Signature: <one small detail only this product would have>
-
-## Tokens
-- Color: <background, surface, text, muted text, border, accent, success, warning, danger: hex>; what each accent or category color means
-- Type: <families and why>; sizes <4-6 steps>; weights <2-3>
-- Space: <scale>; radius <values>; control height <px, 44 or more on phones>
-- Motion: fast <ms>, normal <ms>, easing <curve>; used for <what moves and why>
-
-## Rules
-- Do: <2-4 rules specific to this product>
-- Don't: <2-4 defaults this product avoids, and why>
 ```
 
 ## Report (appended by the builder; one per round)

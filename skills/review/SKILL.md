@@ -31,7 +31,7 @@ Run `node <dale-mode folder>/scripts/check-task.mjs NNN` from the project root. 
 - Security: input not validated at the boundary, SQL or HTML built from strings, auth or ownership not checked on the server, wide CORS.
 - Errors: failures swallowed silently, or raw stack traces shown to users.
 
-**UI changes (both tiers):** start the app from the task's branch or worktree on port 4NNN, as in its success check, run `node <dale-mode folder>/scripts/check-ui.mjs <page url> --name NNN-<screen>` with `--steps` for each top task the change touches, and stop the app. A FAIL is blocking unless you can show it is wrong. Then open the screenshots next to the approved mock: missing states, wrong hierarchy, or colors, sizes and timings that bypass the theme are findings. Personal taste is not.
+**UI changes (both tiers):** start the app from the task's branch or worktree on port 4NNN, as in its success check, run `node <dale-mode folder>/scripts/check-ui.mjs <page url> --name NNN-<screen>` with `--steps` for each top task the change touches, and stop the app. A FAIL is blocking unless you can show it is wrong. Then open the screenshots next to the approved mock: missing states, wrong hierarchy or a broken layout are findings. Personal taste is not.
 
 **Rerun the proof** yourself on the task branch, saving the log to `.cstack/proof/NNN-review.log` and reading only the exit code, first error and failing tests. Don't trust the report's output.
 
