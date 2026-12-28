@@ -138,6 +138,28 @@ describe("check-task", { concurrency: 8 }, () => {
     p.commit(w);
     assert.match((await p.run("check-task.mjs", ["003"])).out, /1 earlier review\(s\)/);
   });
+  test("text added inside an earlier review is pointed out", async t => {
+    const { p, w } = setup(t);
+    const file = join(w, ".cstack/tasks/003-demo.md");
+    appendFileSync(file, review({ result: "fail" }));
+    p.commit(w);
+    appendFileSync(file, "superseded by 009\n");
+    p.commit(w);
+    assert.match((await p.run("check-task.mjs", ["003"])).out, /1 earlier review\(s\)/);
+  });
+  for (const [size, code, pattern] of [[2, 0, /1 earlier review\(s\)/], [65, 1, /cannot read the task file/]])
+    test(`a ${size} MB version cannot hide a dropped review`, async t => {
+      const p = project(t);
+      const file = ".cstack/tasks/003-demo.md", first = brief() + report({ base: p.base });
+      const w = p.worktree();
+      p.write(file, first + review({ result: "fail" }) + "\n## Notes\n" + "x".repeat(size * 1024 * 1024), w);
+      p.commit(w);
+      p.write(file, first, w);
+      p.commit(w);
+      const r = await p.run("check-task.mjs", ["003"]);
+      assert.equal(r.code, code, r.out.slice(0, 500));
+      assert.match(r.out, pattern);
+    });
   test("a normal rework round raises no warning", async t => {
     const { p, w } = setup(t);
     const file = join(w, ".cstack/tasks/003-demo.md");

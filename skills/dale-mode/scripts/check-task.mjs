@@ -95,16 +95,20 @@ if (outside.length) add("WARN", `${outside.length} changed file(s) outside this 
 for (const f of fromRoot) if (/(?:^|\/)\.cstack\/(?:state\.md|plan\.md|decisions\.md|tasks\/.*)$/i.test(f) && f !== `${prefix}.cstack/tasks/${file}`) add("FAIL", `the builder edited ${f} (lead only)`);
 
 // In its own task file it may only add reports: the brief above them has to stay as the lead wrote it
-const show = ref => { const r = spawnSync("git", ["show", `${ref}:./.cstack/tasks/${file}`], { cwd: root, encoding: "utf8" }); return r.status === 0 ? r.stdout : null; };
+// null only when the file does not exist at that commit. A version that exists but cannot be read stops the check.
+const show = ref => {
+  if (!git("ls-tree", ref, "--", `.cstack/tasks/${file}`)) return null;
+  try { return git("show", `${ref}:./.cstack/tasks/${file}`); } catch { stop(`cannot read the task file at ${ref}, so its history is not checked`); }
+};
 const briefPart = s => s.split(/^## (?:Report|Review)\b/im)[0].replace(/\r\n/g, "\n").trim();
 const before = show(base), after = show(`refs/heads/${branch}`);
 if (after === null && before !== null) add("FAIL", "the builder deleted its own task file");
 if (after !== null && ![before, brief].some(s => s !== null && briefPart(s) === briefPart(after))) add("FAIL", "the brief was changed on the task branch (lead only, on the work branch)");
-// Every review ever committed on this branch, or in the lead's copy, must still be there word for word (text may be added after it)
+// Every review ever committed on this branch, or in the lead's copy, must still be there word for word, with nothing added inside it
 const reviews = t => t.replace(/\r\n/g, "\n").split(/^(?=## )/m).filter(x => /^## Review\b/i.test(x)).map(x => x.trim());
 const kept = reviews(after ?? text);
 const past = git("rev-list", "--full-history", range, "--", `.cstack/tasks/${file}`).split("\n").filter(Boolean).map(show);
-const lost = new Set([before, brief, ...past].filter(t => t !== null).flatMap(reviews).filter(r => !kept.some(k => k.startsWith(r))));
+const lost = new Set([before, brief, ...past].filter(t => t !== null).flatMap(reviews).filter(r => !kept.includes(r)));
 if (lost.size) add("WARN", `${lost.size} earlier review(s) of this task were changed or removed on the task branch: find out who did it before you pass it`);
 
 // 4. Secrets
